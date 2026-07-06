@@ -1,0 +1,212 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import DemoBadge from '$lib/components/DemoBadge.svelte';
+	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
+	import { timeAgo } from '$lib/format';
+
+	let { data, form } = $props();
+
+	let tab = $state<'queue' | 'clusters'>('queue');
+
+	const flaggedCount = $derived(
+		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
+	);
+</script>
+
+<svelte:head>
+	<title>Admin — LightWatch.bs</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
+<div class="mx-auto max-w-6xl px-4 py-6">
+	{#if !data.authed}
+		<div class="mx-auto mt-10 max-w-sm rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
+			<h1 class="text-xl font-extrabold text-navy-800">Moderator access</h1>
+			<p class="mt-1 text-sm text-slate-500">Enter the admin passcode to continue.</p>
+			<form method="POST" action="?/login" use:enhance class="mt-4">
+				<input
+					type="password"
+					name="passcode"
+					placeholder="Passcode"
+					autocomplete="current-password"
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+				/>
+				{#if form?.message}
+					<p class="mt-2 text-sm font-semibold text-red-600">{form.message}</p>
+				{/if}
+				<button
+					class="mt-3 w-full rounded-xl bg-navy-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-navy-600"
+				>
+					Sign in
+				</button>
+			</form>
+			<p class="mt-3 text-[11px] leading-relaxed text-slate-400">
+				Demo passcode: <code class="rounded bg-slate-100 px-1">lightwatch-demo</code> (override with
+				the <code class="rounded bg-slate-100 px-1">ADMIN_PASSCODE</code> environment variable).
+			</p>
+		</div>
+	{:else}
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<div>
+				<h1 class="text-2xl font-extrabold text-navy-800">Moderation</h1>
+				<p class="mt-0.5 text-sm text-slate-500">
+					Review community reports, resolve clusters, hide abuse.
+				</p>
+			</div>
+			<div class="flex items-center gap-2">
+				<DemoBadge mode={data.mode} />
+				<form method="POST" action="?/logout" use:enhance>
+					<button class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-200">
+						Sign out
+					</button>
+				</form>
+			</div>
+		</div>
+
+		<div class="mt-4 flex gap-1.5">
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'queue'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'queue')}
+			>
+				Report queue
+				{#if flaggedCount > 0}
+					<span class="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{flaggedCount}</span>
+				{/if}
+			</button>
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'clusters'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'clusters')}
+			>
+				Clusters ({data.events.length})
+			</button>
+		</div>
+
+		{#if tab === 'queue'}
+			<div class="mt-4 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+				<table class="w-full min-w-[760px] text-sm">
+					<thead class="bg-slate-50 text-left text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+						<tr>
+							<th class="px-4 py-2.5">Report</th>
+							<th class="px-4 py-2.5">Location</th>
+							<th class="px-4 py-2.5">Source</th>
+							<th class="px-4 py-2.5">Status</th>
+							<th class="px-4 py-2.5 text-right">Actions</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.reports as report (report.id)}
+							{@const meta = REPORT_STATUS_META[report.status]}
+							<tr class="border-t border-slate-50 {report.isHidden ? 'opacity-40' : ''} {report.isFlagged && !report.isHidden ? 'bg-red-50/50' : ''}">
+								<td class="px-4 py-2.5">
+									<div class="font-bold text-navy-800">
+										{ISSUE_TYPES[report.issueType].icon}
+										{ISSUE_TYPES[report.issueType].label}
+										{#if report.isFlagged}
+											<span class="ml-1 rounded bg-red-100 px-1.5 py-px text-[10px] font-bold text-red-600">FLAGGED</span>
+										{/if}
+										{#if report.isHidden}
+											<span class="ml-1 rounded bg-slate-200 px-1.5 py-px text-[10px] font-bold text-slate-500">HIDDEN</span>
+										{/if}
+									</div>
+									{#if report.description}
+										<div class="mt-0.5 max-w-[260px] truncate text-xs text-slate-500 italic">
+											“{report.description}”
+										</div>
+									{/if}
+									<div class="text-[11px] text-slate-400">{timeAgo(report.createdAt)}</div>
+								</td>
+								<td class="px-4 py-2.5">
+									<div class="font-semibold text-slate-700">{report.area}</div>
+									<div class="text-[11px] text-slate-400">
+										{report.island}
+										{#if report.latitude !== null}
+											· {report.latitude?.toFixed(4)}, {report.longitude?.toFixed(4)}
+										{/if}
+									</div>
+								</td>
+								<td class="px-4 py-2.5">
+									<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">
+										{report.source}
+									</span>
+								</td>
+								<td class="px-4 py-2.5">
+									<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style="background:{meta.color}">
+										{meta.label}
+									</span>
+								</td>
+								<td class="px-4 py-2.5">
+									<div class="flex justify-end gap-1">
+										{#if report.status === 'reported'}
+											<form method="POST" action="?/reportStatus" use:enhance>
+												<input type="hidden" name="id" value={report.id} />
+												<input type="hidden" name="status" value="resolved" />
+												<button class="rounded-lg bg-green-50 px-2 py-1 text-[11px] font-bold text-green-700 ring-1 ring-green-200 hover:bg-green-100">
+													Resolve
+												</button>
+											</form>
+										{/if}
+										<form method="POST" action="?/flag" use:enhance>
+											<input type="hidden" name="id" value={report.id} />
+											<input type="hidden" name="flagged" value={report.isFlagged ? 'false' : 'true'} />
+											<button class="rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
+												{report.isFlagged ? 'Unflag' : 'Flag'}
+											</button>
+										</form>
+										<form method="POST" action="?/hide" use:enhance>
+											<input type="hidden" name="id" value={report.id} />
+											<input type="hidden" name="hidden" value={report.isHidden ? 'false' : 'true'} />
+											<button class="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
+												{report.isHidden ? 'Unhide' : 'Hide'}
+											</button>
+										</form>
+									</div>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				{#each data.events as event (event.id)}
+					{@const meta = EVENT_STATUS_META[event.status]}
+					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+						<div class="flex items-start justify-between gap-2">
+							<div>
+								<div class="font-extrabold text-navy-800">{event.area}</div>
+								<div class="text-xs text-slate-400">{event.island}</div>
+							</div>
+							<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style="background:{meta.color}">
+								{meta.label}
+							</span>
+						</div>
+						<div class="mt-2 text-xs text-slate-500">
+							{event.issueFamily === 'power_loss' ? '⚡ Power loss' : '🌃 Streetlight'} ·
+							{event.reportCount} reports · <b>{event.uniqueReporterCount} unique reporters</b>
+							<br />
+							First {timeAgo(event.firstReportedAt)} · Last {timeAgo(event.lastReportedAt)}
+						</div>
+						<form method="POST" action="?/eventStatus" use:enhance class="mt-3 flex gap-1.5">
+							<input type="hidden" name="id" value={event.id} />
+							<select
+								name="status"
+								class="flex-1 rounded-lg border-slate-200 py-1 text-xs focus:border-gold-400 focus:ring-gold-400"
+							>
+								{#each Object.entries(EVENT_STATUS_META) as [key, m] (key)}
+									<option value={key} selected={key === event.status}>{m.label}</option>
+								{/each}
+							</select>
+							<button class="rounded-lg bg-navy-700 px-3 py-1 text-xs font-bold text-white hover:bg-navy-600">
+								Update
+							</button>
+						</form>
+					</div>
+				{/each}
+			</div>
+		{/if}
+	{/if}
+</div>

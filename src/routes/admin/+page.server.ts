@@ -1,0 +1,91 @@
+import { fail } from '@sveltejs/kit';
+import { checkPasscode, grantAdmin, isAdmin, revokeAdmin } from '$lib/server/adminAuth';
+import { getProvider } from '$lib/server/data/provider';
+import type { EventStatus, ReportStatus } from '$lib/types';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ cookies }) => {
+	if (!isAdmin(cookies)) {
+		return { authed: false as const };
+	}
+	const provider = await getProvider();
+	await provider.runMaintenance();
+	const [reports, events] = await Promise.all([
+		provider.listAdminReports(),
+		provider.listOutageEvents()
+	]);
+	return { authed: true as const, reports, events, mode: provider.mode };
+};
+
+const REPORT_STATUSES: ReportStatus[] = ['reported', 'possibly_restored', 'resolved', 'expired'];
+const EVENT_STATUSES: EventStatus[] = [
+	'active',
+	'monitoring',
+	'possibly_restored',
+	'resolved',
+	'expired'
+];
+
+function requireId(data: FormData): string | null {
+	const id = data.get('id');
+	return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+export const actions: Actions = {
+	login: async ({ request, cookies }) => {
+		const data = await request.formData();
+		const passcode = data.get('passcode');
+		if (typeof passcode !== 'string' || !checkPasscode(passcode)) {
+			return fail(401, { message: 'Incorrect passcode.' });
+		}
+		grantAdmin(cookies);
+		return { success: true };
+	},
+
+	logout: async ({ cookies }) => {
+		revokeAdmin(cookies);
+		return { success: true };
+	},
+
+	reportStatus: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		const status = data.get('status') as ReportStatus;
+		if (!id || !REPORT_STATUSES.includes(status)) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.setReportStatus(id, status);
+		return { success: true };
+	},
+
+	hide: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.setReportHidden(id, data.get('hidden') === 'true');
+		return { success: true };
+	},
+
+	flag: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Bad request.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.setReportFlagged(id, data.get('flagged') === 'true');
+		return { success: true };
+	},
+
+	eventStatus: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		const status = data.get('status') as EventStatus;
+		if (!id || !EVENT_STATUSES.includes(status)) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.setEventStatus(id, status);
+		return { success: true };
+	}
+};
