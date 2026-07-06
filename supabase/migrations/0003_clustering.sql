@@ -1,5 +1,5 @@
 -- ============================================================================
--- LightWatch.bs — 0003_clustering
+-- LightWatch242 — 0003_clustering
 -- Cluster formation, damage-to-event corroboration, and stale expiry.
 --
 -- These are the "background functions" from the architecture. They are meant

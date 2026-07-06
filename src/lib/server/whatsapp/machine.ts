@@ -29,7 +29,7 @@ const ISSUE_MENU_ORDER: IssueType[] = [
 ];
 
 const GREETING =
-	'👋 Welcome to LightWatch.bs — community outage reporting for The Bahamas.\n' +
+	'👋 Welcome to LightWatch242 — community outage reporting for The Bahamas.\n' +
 	'(We are not BPL. For emergencies call BPL 302-1800 or 919.)\n\n';
 
 function islandMenu(): string {
@@ -105,10 +105,7 @@ async function fileReport(
 			? '\n\n📄 Keep the damaged appliance, receipts, and any repair estimates — do not discard anything before inspection. A guided claim helper is coming soon.'
 			: '';
 
-	return (
-		`✅ Thanks! Your report has been added to LightWatch.bs.\n${outro}${damageNote}\n\n` +
-		'See the live map: https://lightwatch.bs'
-	);
+	return `✅ Thanks! Your report has been added to LightWatch242.\n${outro}${damageNote}`;
 }
 
 export async function handleInbound(

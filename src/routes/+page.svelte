@@ -51,7 +51,7 @@
 </script>
 
 <svelte:head>
-	<title>LightWatch.bs — Live community outage map for The Bahamas</title>
+	<title>LightWatch242 — Live community outage map for The Bahamas</title>
 </svelte:head>
 
 <div class="flex h-[calc(100dvh-6.5rem)] min-h-[480px] flex-col lg:flex-row">

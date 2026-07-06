@@ -1,4 +1,4 @@
-# LightWatch.bs — Database Migrations
+# LightWatch242 — Database Migrations
 
 Apply in numeric order:
 

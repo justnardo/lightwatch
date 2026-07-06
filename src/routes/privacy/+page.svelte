@@ -1,5 +1,5 @@
 <svelte:head>
-	<title>Privacy — LightWatch.bs</title>
+	<title>Privacy — LightWatch242</title>
 </svelte:head>
 
 <div class="mx-auto max-w-2xl px-4 py-8">
@@ -75,7 +75,7 @@
 
 		<section class="rounded-xl bg-navy-50 p-4 ring-1 ring-navy-100">
 			<p class="text-navy-900">
-				LightWatch.bs is a community reporting platform and is not affiliated with Bahamas Power
+				LightWatch242 is a community reporting platform and is not affiliated with Bahamas Power
 				and Light or any official utility provider. For electrical emergencies call BPL (302-1800)
 				or 919.
 			</p>

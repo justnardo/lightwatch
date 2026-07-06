@@ -24,7 +24,7 @@
 </script>
 
 <svelte:head>
-	<title>Community dashboard — LightWatch.bs</title>
+	<title>Community dashboard — LightWatch242</title>
 </svelte:head>
 
 <div class="mx-auto max-w-6xl px-4 py-6">

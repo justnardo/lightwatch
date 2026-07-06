@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="static/logo.png" alt="LightWatch.bs" width="120" />
+  <img src="static/logo.png" alt="LightWatch242" width="120" />
 </p>
 
-<h1 align="center">LightWatch<span>.bs</span></h1>
+<h1 align="center">LightWatch242</h1>
 
 <p align="center">
   <b>WhatsApp-first community power outage & streetlight reporting for The Bahamas</b><br/>
@@ -11,12 +11,12 @@
 
 ---
 
-LightWatch.bs lets Bahamians report power outages, flickering power, low voltage, broken
+LightWatch242 lets Bahamians report power outages, flickering power, low voltage, broken
 streetlights, grid issues, and outage-related appliance damage — via **WhatsApp** or the **web** —
 and see it all on a live public map. When **3 or more different people** report the same kind of
 issue in the same area, it becomes a pulsing **verified outage cluster**.
 
-> LightWatch.bs is a community reporting platform and is **not affiliated with Bahamas Power and
+> LightWatch242 is a community reporting platform and is **not affiliated with Bahamas Power and
 > Light** or any official utility provider.
 
 ## Features (Phase 1 MVP)
@@ -135,4 +135,4 @@ analytics, reporter reputation, PWA, multi-island moderators. See the
 
 ---
 
-**Built by Nardo G — First Glance Bahamas** ❤️ Built for The Bahamas.
+**Built by First Glance Bahamas** ❤️ Built for The Bahamas.

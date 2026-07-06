@@ -1,5 +1,5 @@
 /**
- * Core domain types for LightWatch.bs.
+ * Core domain types for LightWatch242.
  *
  * Mirrors the Supabase schema in supabase/migrations/0001_init_schema.sql.
  * `Report` is the full server-side record (exact coordinates, session id).

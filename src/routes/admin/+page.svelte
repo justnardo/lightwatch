@@ -14,7 +14,7 @@
 </script>
 
 <svelte:head>
-	<title>Admin — LightWatch.bs</title>
+	<title>Admin — LightWatch242</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

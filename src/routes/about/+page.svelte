@@ -1,19 +1,19 @@
 <svelte:head>
-	<title>About — LightWatch.bs</title>
+	<title>About — LightWatch242</title>
 </svelte:head>
 
 <div class="mx-auto max-w-2xl px-4 py-8">
 	<div class="flex items-center gap-3">
-		<img src="/logo.png" alt="LightWatch.bs logo" class="h-14 w-14 object-contain" />
+		<img src="/logo.png" alt="LightWatch242 logo" class="h-14 w-14 object-contain" />
 		<div>
-			<h1 class="text-2xl font-extrabold text-navy-800">About LightWatch.bs</h1>
+			<h1 class="text-2xl font-extrabold text-navy-800">About LightWatch242</h1>
 			<p class="text-sm text-slate-500">A community record for The Bahamas' grid.</p>
 		</div>
 	</div>
 
 	<div class="mt-6">
 		<p class="text-base leading-relaxed text-slate-700">
-			LightWatch.bs helps Bahamians report and track power outages, broken streetlights,
+			LightWatch242 helps Bahamians report and track power outages, broken streetlights,
 			low-voltage problems, and outage-related appliance damage — through WhatsApp and the web.
 			When several different people report the same kind of issue in the same area, it becomes a
 			<strong>verified outage cluster</strong> on the public map, so everyone can see what's really
@@ -45,7 +45,7 @@
 		<h2 class="mt-8 text-lg font-extrabold text-navy-800">What LightWatch is — and isn't</h2>
 		<div class="mt-2 rounded-xl bg-navy-50 p-4 text-sm leading-relaxed text-navy-900 ring-1 ring-navy-100">
 			<p>
-				LightWatch.bs is an <strong>independent community platform</strong>. It is
+				LightWatch242 is an <strong>independent community platform</strong>. It is
 				<strong>not affiliated</strong> with Bahamas Power and Light (BPL) or any official utility
 				provider, and it is not an emergency service.
 			</p>
@@ -71,7 +71,7 @@
 
 		<h2 class="mt-8 text-lg font-extrabold text-navy-800">Who builds this</h2>
 		<p class="mt-2 text-sm leading-relaxed text-slate-700">
-			LightWatch.bs is built by <strong>Nardo G — First Glance Bahamas</strong> as part of a wider
+			LightWatch242 is built by <strong>First Glance Bahamas</strong> as part of a wider
 			civic-tech effort for The Bahamas. Questions, corrections, or partnership ideas are welcome.
 		</p>
 	</div>

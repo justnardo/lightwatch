@@ -146,4 +146,4 @@ export const EVENT_STATUS_META: Record<EventStatus, { label: string; color: stri
 };
 
 export const DISCLAIMER =
-	'LightWatch.bs is a community reporting platform and is not affiliated with Bahamas Power and Light or any official utility provider. Reports shown are community-submitted and may require verification.';
+	'LightWatch242 is a community reporting platform and is not affiliated with Bahamas Power and Light or any official utility provider. Reports shown are community-submitted and may require verification.';

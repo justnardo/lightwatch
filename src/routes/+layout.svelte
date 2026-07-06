@@ -19,7 +19,7 @@
 
 	<header class="sticky top-0 z-[1001] border-b border-navy-100 bg-white/95 backdrop-blur">
 		<nav class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-			<a href="/" class="flex items-center gap-2" aria-label="LightWatch.bs home">
+			<a href="/" class="flex items-center gap-2" aria-label="LightWatch242 home">
 				<img src="/logo.png" alt="" class="h-9 w-9 object-contain" />
 				<span class="text-lg font-extrabold tracking-tight">
 					<span class="text-navy-700">LightWatch</span><span class="text-gold-400">242</span>
@@ -96,7 +96,7 @@
 			<div>
 				<div class="flex items-center gap-2">
 					<img src="/logo.png" alt="" class="h-8 w-8 rounded bg-white/90 object-contain p-0.5" />
-					<span class="font-extrabold text-white">LightWatch<span class="text-gold-400">.bs</span></span>
+					<span class="font-extrabold text-white">LightWatch<span class="text-gold-400">242</span></span>
 				</div>
 				<p class="mt-2 text-xs leading-relaxed text-navy-200">
 					Community-powered outage and streetlight reporting for The Bahamas. Report it. Confirm
@@ -115,11 +115,11 @@
 			<div class="text-xs leading-relaxed text-navy-300">
 				<h3 class="mb-2 text-sm font-bold text-white">Important</h3>
 				<p>
-					LightWatch.bs is not affiliated with Bahamas Power and Light or any official utility
+					LightWatch242 is not affiliated with Bahamas Power and Light or any official utility
 					provider. For electrical emergencies (downed lines, fires), call BPL at 302-1800 or
 					emergency services at 919 first.
 				</p>
-				<p class="mt-3 text-navy-400">Built by Nardo G — First Glance Bahamas</p>
+				<p class="mt-3 text-navy-400">Built by First Glance Bahamas</p>
 			</div>
 		</div>
 	</footer>

@@ -1,5 +1,5 @@
 -- ============================================================================
--- LightWatch.bs — 0002_rls
+-- LightWatch242 — 0002_rls
 -- Row Level Security, public-facing views, and realtime configuration.
 --
 -- SECURITY MODEL (decided here, on purpose):

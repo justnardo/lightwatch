@@ -115,13 +115,13 @@
 
 	const shareText = $derived(
 		encodeURIComponent(
-			`I just reported ${issueType ? ISSUE_TYPES[issueType].label.toLowerCase() : 'an issue'} in ${area}, ${island} on LightWatch.bs — add your report so the area gets verified: `
+			`I just reported ${issueType ? ISSUE_TYPES[issueType].label.toLowerCase() : 'an issue'} in ${area}, ${island} on LightWatch242 — add your report so the area gets verified: `
 		)
 	);
 </script>
 
 <svelte:head>
-	<title>Report an issue — LightWatch.bs</title>
+	<title>Report an issue — LightWatch242</title>
 </svelte:head>
 
 <div class="mx-auto max-w-xl px-4 py-6">
@@ -339,7 +339,7 @@
 		</button>
 
 		<p class="mt-3 text-center text-[11px] leading-relaxed text-slate-400">
-			LightWatch.bs is a community record, not BPL. For electrical emergencies call BPL (302-1800)
+			LightWatch242 is a community record, not BPL. For electrical emergencies call BPL (302-1800)
 			or 919. By submitting you agree to our <a href="/privacy" class="underline">privacy notice</a>.
 		</p>
 	{/if}

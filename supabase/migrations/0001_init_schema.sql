@@ -1,5 +1,5 @@
 -- ============================================================================
--- LightWatch.bs — 0001_init_schema
+-- LightWatch242 — 0001_init_schema
 -- Core tables, indexes, and triggers.
 --
 -- Apply order within this file follows FK dependencies:
