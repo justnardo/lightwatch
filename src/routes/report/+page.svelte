@@ -1,0 +1,346 @@
+<script lang="ts">
+	import { ISLANDS, ISSUE_TYPES, NP_AREAS, roundCoord } from '$lib/constants';
+	import type { IssueType, OutageEvent } from '$lib/types';
+
+	type Step = 'form' | 'sending' | 'done';
+
+	let step = $state<Step>('form');
+	let issueType = $state<IssueType | null>(null);
+	let island = $state('New Providence');
+	let area = $state('');
+	let stillOut = $state(true);
+	let description = $state('');
+	let photoDataUrl = $state<string | null>(null);
+	let photoError = $state('');
+	let coords = $state<{ lat: number; lng: number } | null>(null);
+	let locating = $state(false);
+	let locationMsg = $state('');
+	let error = $state('');
+	let resultEvent = $state<OutageEvent | null>(null);
+
+	const issueEntries = Object.entries(ISSUE_TYPES) as [
+		IssueType,
+		(typeof ISSUE_TYPES)[IssueType]
+	][];
+
+	function useMyLocation(): void {
+		if (!navigator.geolocation) {
+			locationMsg = 'Location is not available on this device.';
+			return;
+		}
+		locating = true;
+		locationMsg = '';
+		navigator.geolocation.getCurrentPosition(
+			(pos) => {
+				// Rounded before it ever leaves the device (~110 m).
+				coords = {
+					lat: roundCoord(pos.coords.latitude),
+					lng: roundCoord(pos.coords.longitude)
+				};
+				locating = false;
+				locationMsg = 'Approximate location attached ✓';
+			},
+			() => {
+				locating = false;
+				locationMsg = 'Could not get location — no problem, the area name is enough.';
+			},
+			{ enableHighAccuracy: false, timeout: 8000 }
+		);
+	}
+
+	function onPhotoChange(e: Event): void {
+		photoError = '';
+		const file = (e.target as HTMLInputElement).files?.[0];
+		if (!file) return;
+		if (!file.type.startsWith('image/')) {
+			photoError = 'Please choose an image file.';
+			return;
+		}
+		if (file.size > 2 * 1024 * 1024) {
+			photoError = 'Photo must be under 2 MB.';
+			return;
+		}
+		const reader = new FileReader();
+		reader.onload = () => (photoDataUrl = reader.result as string);
+		reader.readAsDataURL(file);
+	}
+
+	function buildDescription(): string | null {
+		const restoredNote =
+			!stillOut && issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'
+				? '[Power restored] '
+				: '';
+		const text = (restoredNote + description.trim()).trim();
+		return text.length > 0 ? text : null;
+	}
+
+	async function submit(): Promise<void> {
+		error = '';
+		if (!issueType) {
+			error = 'Please choose what you are reporting.';
+			return;
+		}
+		if (!area.trim()) {
+			error = 'Please tell us the area.';
+			return;
+		}
+		step = 'sending';
+		try {
+			const res = await fetch('/api/reports', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					issueType,
+					island,
+					area: area.trim(),
+					latitude: coords?.lat ?? null,
+					longitude: coords?.lng ?? null,
+					description: buildDescription(),
+					photoUrls: photoDataUrl ? [photoDataUrl] : []
+				})
+			});
+			const body = await res.json();
+			if (!body.ok) {
+				error = body.error ?? 'Something went wrong. Please try again.';
+				step = 'form';
+				return;
+			}
+			resultEvent = body.event;
+			step = 'done';
+		} catch {
+			error = 'Could not reach the server. Please check your connection and try again.';
+			step = 'form';
+		}
+	}
+
+	const shareText = $derived(
+		encodeURIComponent(
+			`I just reported ${issueType ? ISSUE_TYPES[issueType].label.toLowerCase() : 'an issue'} in ${area}, ${island} on LightWatch.bs — add your report so the area gets verified: `
+		)
+	);
+</script>
+
+<svelte:head>
+	<title>Report an issue — LightWatch.bs</title>
+</svelte:head>
+
+<div class="mx-auto max-w-xl px-4 py-6">
+	{#if step === 'done'}
+		<div class="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
+			<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-3xl">
+				✅
+			</div>
+			<h1 class="mt-3 text-xl font-extrabold text-navy-800">Report received — thank you!</h1>
+
+			{#if resultEvent && resultEvent.status === 'active'}
+				<p class="mt-2 text-sm leading-relaxed text-slate-600">
+					Your area <b>{resultEvent.area}</b> is now a
+					<span class="font-bold text-gold-600">verified outage cluster</span> with
+					{resultEvent.uniqueReporterCount} reporters. It's pulsing on the live map.
+				</p>
+			{:else if resultEvent}
+				<p class="mt-2 text-sm leading-relaxed text-slate-600">
+					{resultEvent.uniqueReporterCount === 1
+						? 'You are the first to report this in your area.'
+						: `${resultEvent.uniqueReporterCount} people have reported this so far.`}
+					{3 - resultEvent.uniqueReporterCount > 0
+						? `${3 - resultEvent.uniqueReporterCount} more ${3 - resultEvent.uniqueReporterCount === 1 ? 'report' : 'reports'} from neighbours will mark it as a verified outage.`
+						: ''}
+				</p>
+			{:else}
+				<p class="mt-2 text-sm leading-relaxed text-slate-600">
+					Your report has been added to the community record.
+				</p>
+			{/if}
+
+			<div class="mt-5 grid gap-2">
+				<a
+					href="https://wa.me/?text={shareText}"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="rounded-xl bg-[#25D366] px-4 py-3 text-sm font-bold text-white hover:opacity-90"
+				>
+					Share on WhatsApp — help your area get verified
+				</a>
+				<a
+					href="/"
+					class="rounded-xl bg-navy-700 px-4 py-3 text-sm font-bold text-white hover:bg-navy-600"
+				>
+					View the live map
+				</a>
+				<button
+					class="text-sm font-semibold text-slate-500 hover:text-navy-700"
+					onclick={() => {
+						step = 'form';
+						issueType = null;
+						area = '';
+						description = '';
+						photoDataUrl = null;
+						coords = null;
+						locationMsg = '';
+						resultEvent = null;
+					}}
+				>
+					Submit another report
+				</button>
+			</div>
+		</div>
+	{:else}
+		<h1 class="text-2xl font-extrabold text-navy-800">Report an issue</h1>
+		<p class="mt-1 text-sm text-slate-500">
+			Takes about 30 seconds. No account needed — your exact location is never shown publicly.
+		</p>
+
+		<!-- Issue type -->
+		<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">What's happening?</h2>
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+			{#each issueEntries as [key, meta] (key)}
+				<button
+					class="rounded-xl border-2 px-3 py-3 text-left transition-all {issueType === key
+						? 'border-gold-400 bg-gold-50 shadow-sm'
+						: 'border-slate-200 bg-white hover:border-navy-200'}"
+					onclick={() => (issueType = key)}
+				>
+					<div class="text-xl">{meta.icon}</div>
+					<div class="mt-1 text-xs leading-tight font-bold text-navy-800">{meta.label}</div>
+				</button>
+			{/each}
+		</div>
+
+		{#if issueType === 'appliance_damage'}
+			<p class="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-900 ring-1 ring-sky-200">
+				💡 Tell us what was damaged in the description below (e.g. “refrigerator”). Keep the
+				appliance and any receipts — a guided claim helper is coming soon. If a verified outage is
+				found in your area, your report is linked to it as supporting evidence.
+			</p>
+		{/if}
+
+		<!-- Location -->
+		<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">Where?</h2>
+		<div class="grid gap-2 sm:grid-cols-2">
+			<label class="block">
+				<span class="mb-1 block text-xs font-semibold text-slate-500">Island</span>
+				<select
+					bind:value={island}
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+				>
+					{#each ISLANDS as isl (isl)}
+						<option value={isl}>{isl}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="block">
+				<span class="mb-1 block text-xs font-semibold text-slate-500">Area / neighbourhood</span>
+				<input
+					type="text"
+					bind:value={area}
+					list="np-areas"
+					placeholder="e.g. Pinewood Gardens"
+					maxlength="80"
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+				/>
+				{#if island === 'New Providence'}
+					<datalist id="np-areas">
+						{#each NP_AREAS as a (a)}
+							<option value={a}></option>
+						{/each}
+					</datalist>
+				{/if}
+			</label>
+		</div>
+		<div class="mt-2 flex items-center gap-3">
+			<button
+				class="rounded-lg bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700 ring-1 ring-navy-100 hover:bg-navy-100 disabled:opacity-50"
+				onclick={useMyLocation}
+				disabled={locating}
+			>
+				{locating ? 'Locating…' : '📍 Use my location (optional)'}
+			</button>
+			{#if locationMsg}
+				<span class="text-xs text-slate-500">{locationMsg}</span>
+			{/if}
+		</div>
+		<p class="mt-1 text-[11px] text-slate-400">
+			Your location is rounded to about 110 m on your device before it's sent — your exact address
+			stays private.
+		</p>
+
+		<!-- Status -->
+		{#if issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'}
+			<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">Is the power still out?</h2>
+			<div class="flex gap-2">
+				<button
+					class="flex-1 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all {stillOut
+						? 'border-gold-400 bg-gold-50 text-navy-900'
+						: 'border-slate-200 bg-white text-slate-500'}"
+					onclick={() => (stillOut = true)}
+				>
+					Yes, still out
+				</button>
+				<button
+					class="flex-1 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all {!stillOut
+						? 'border-gold-400 bg-gold-50 text-navy-900'
+						: 'border-slate-200 bg-white text-slate-500'}"
+					onclick={() => (stillOut = false)}
+				>
+					It just came back
+				</button>
+			</div>
+		{/if}
+
+		<!-- Details -->
+		<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">Anything else? (optional)</h2>
+		<textarea
+			bind:value={description}
+			rows="3"
+			maxlength="500"
+			placeholder={issueType === 'appliance_damage'
+				? 'e.g. Refrigerator stopped working after the surge last night'
+				: 'e.g. Whole street is dark, transformer made a loud bang'}
+			class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+		></textarea>
+
+		<label class="mt-2 block">
+			<span class="mb-1 block text-xs font-semibold text-slate-500">Add a photo (optional, max 2 MB)</span>
+			<input
+				type="file"
+				accept="image/*"
+				onchange={onPhotoChange}
+				class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-navy-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-navy-700 hover:file:bg-navy-100"
+			/>
+		</label>
+		{#if photoError}
+			<p class="mt-1 text-xs font-semibold text-red-600">{photoError}</p>
+		{/if}
+		{#if photoDataUrl}
+			<div class="mt-2 flex items-center gap-2">
+				<img src={photoDataUrl} alt="Attached evidence" class="h-16 w-16 rounded-lg object-cover ring-1 ring-slate-200" />
+				<button
+					class="text-xs font-semibold text-red-500 hover:underline"
+					onclick={() => (photoDataUrl = null)}
+				>
+					Remove
+				</button>
+			</div>
+		{/if}
+
+		{#if error}
+			<p class="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 ring-1 ring-red-200">
+				{error}
+			</p>
+		{/if}
+
+		<button
+			class="mt-5 w-full rounded-xl bg-gold-400 px-4 py-3.5 text-base font-extrabold text-navy-900 shadow-sm transition-colors hover:bg-gold-300 disabled:opacity-60"
+			onclick={submit}
+			disabled={step === 'sending'}
+		>
+			{step === 'sending' ? 'Sending…' : 'Submit report'}
+		</button>
+
+		<p class="mt-3 text-center text-[11px] leading-relaxed text-slate-400">
+			LightWatch.bs is a community record, not BPL. For electrical emergencies call BPL (302-1800)
+			or 919. By submitting you agree to our <a href="/privacy" class="underline">privacy notice</a>.
+		</p>
+	{/if}
+</div>
