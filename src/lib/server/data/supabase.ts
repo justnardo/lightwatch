@@ -1,0 +1,338 @@
+/**
+ * SupabaseProvider — production backend.
+ *
+ * Activates automatically when PUBLIC_SUPABASE_URL and
+ * SUPABASE_SERVICE_ROLE_KEY are set. Uses the service-role client
+ * (server-side only — this module must never be imported by client code);
+ * clustering runs in Postgres via the RPCs defined in
+ * supabase/migrations/0003_clustering.sql.
+ */
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
+import type {
+	AreaStat,
+	EventStatus,
+	IssueType,
+	NewReportInput,
+	OutageEvent,
+	PublicReport,
+	Report,
+	ReportSource,
+	ReportStatus,
+	WhatsAppSession
+} from '$lib/types';
+import type { DataProvider } from './provider';
+
+interface ReportRow {
+	id: string;
+	session_id: string | null;
+	source: string;
+	issue_type: string;
+	issue_family: string;
+	outage_event_id: string | null;
+	island: string;
+	area: string;
+	latitude: number | null;
+	longitude: number | null;
+	description: string | null;
+	status: string;
+	photo_urls: string[] | null;
+	created_at: string;
+	updated_at: string;
+	expires_at: string | null;
+	is_flagged: boolean;
+	is_hidden: boolean;
+}
+
+interface EventRow {
+	id: string;
+	island: string;
+	area: string;
+	center_latitude: number | null;
+	center_longitude: number | null;
+	issue_family: string;
+	dominant_issue_type: string | null;
+	status: string;
+	report_count: number;
+	unique_reporter_count: number;
+	first_reported_at: string | null;
+	last_reported_at: string | null;
+	resolved_at: string | null;
+}
+
+function rowToReport(row: ReportRow): Report {
+	return {
+		id: row.id,
+		sessionId: row.session_id ?? '',
+		source: row.source as ReportSource,
+		issueType: row.issue_type as IssueType,
+		issueFamily: row.issue_family as Report['issueFamily'],
+		outageEventId: row.outage_event_id,
+		island: row.island,
+		area: row.area,
+		latitude: row.latitude === null ? null : Number(row.latitude),
+		longitude: row.longitude === null ? null : Number(row.longitude),
+		description: row.description,
+		status: (row.status === 'multiple_reports' ? 'reported' : row.status) as ReportStatus,
+		photoUrls: row.photo_urls ?? [],
+		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+		expiresAt: row.expires_at ?? row.created_at,
+		isFlagged: row.is_flagged,
+		isHidden: row.is_hidden
+	};
+}
+
+function reportToPublic(r: Report): PublicReport {
+	return {
+		id: r.id,
+		issueType: r.issueType,
+		issueFamily: r.issueFamily,
+		outageEventId: r.outageEventId,
+		island: r.island,
+		area: r.area,
+		latitude: r.latitude === null ? null : roundCoord(r.latitude),
+		longitude: r.longitude === null ? null : roundCoord(r.longitude),
+		description: r.description,
+		status: r.status,
+		createdAt: r.createdAt
+	};
+}
+
+function rowToEvent(row: EventRow): OutageEvent {
+	return {
+		id: row.id,
+		island: row.island,
+		area: row.area,
+		centerLatitude: row.center_latitude === null ? null : Number(row.center_latitude),
+		centerLongitude: row.center_longitude === null ? null : Number(row.center_longitude),
+		issueFamily: row.issue_family as OutageEvent['issueFamily'],
+		dominantIssueType: row.dominant_issue_type as IssueType | null,
+		status: row.status as EventStatus,
+		reportCount: row.report_count,
+		uniqueReporterCount: row.unique_reporter_count,
+		firstReportedAt: row.first_reported_at,
+		lastReportedAt: row.last_reported_at,
+		resolvedAt: row.resolved_at
+	};
+}
+
+export class SupabaseProvider implements DataProvider {
+	readonly mode = 'supabase' as const;
+	private db: SupabaseClient;
+
+	constructor(url: string, serviceRoleKey: string) {
+		this.db = createClient(url, serviceRoleKey, {
+			auth: { persistSession: false, autoRefreshToken: false }
+		});
+	}
+
+	async listPublicReports(): Promise<PublicReport[]> {
+		const { data, error } = await this.db
+			.from('reports')
+			.select('*')
+			.eq('is_hidden', false)
+			.neq('status', 'expired')
+			.order('created_at', { ascending: false })
+			.limit(500);
+		if (error) throw new Error(`listPublicReports: ${error.message}`);
+		return (data as ReportRow[]).map((row) => reportToPublic(rowToReport(row)));
+	}
+
+	async listOutageEvents(): Promise<OutageEvent[]> {
+		const { data, error } = await this.db
+			.from('outage_events')
+			.select('*')
+			.order('last_reported_at', { ascending: false })
+			.limit(200);
+		if (error) throw new Error(`listOutageEvents: ${error.message}`);
+		return (data as EventRow[]).map(rowToEvent);
+	}
+
+	async getAreaStats(): Promise<AreaStat[]> {
+		// Aggregate from reports directly; area_stats rollups arrive in Phase 2.
+		const { data, error } = await this.db
+			.from('reports')
+			.select('island, area, status, issue_type, created_at')
+			.eq('is_hidden', false)
+			.limit(2000);
+		if (error) throw new Error(`getAreaStats: ${error.message}`);
+		const byArea = new Map<string, AreaStat>();
+		for (const r of data as Array<{
+			island: string;
+			area: string;
+			status: string;
+			issue_type: string;
+			created_at: string;
+		}>) {
+			const key = `${r.island}|${r.area}`;
+			const stat = byArea.get(key) ?? {
+				island: r.island,
+				area: r.area,
+				totalReports: 0,
+				activeReports: 0,
+				resolvedReports: 0,
+				applianceDamageReports: 0,
+				lastReportedAt: null as string | null
+			};
+			stat.totalReports += 1;
+			if (r.status === 'reported' || r.status === 'multiple_reports') stat.activeReports += 1;
+			if (r.status === 'resolved') stat.resolvedReports += 1;
+			if (r.issue_type === 'appliance_damage') stat.applianceDamageReports += 1;
+			if (stat.lastReportedAt === null || r.created_at > stat.lastReportedAt) {
+				stat.lastReportedAt = r.created_at;
+			}
+			byArea.set(key, stat);
+		}
+		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+	}
+
+	async createReport(
+		input: NewReportInput
+	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
+		const expiresAt = new Date(Date.now() + REPORT_TTL_HOURS * 3600_000).toISOString();
+		const { data, error } = await this.db
+			.from('reports')
+			.insert({
+				session_id: input.sessionId,
+				source: input.source,
+				issue_type: input.issueType,
+				issue_family: familyOf(input.issueType),
+				island: input.island,
+				area: input.area,
+				latitude: input.latitude ?? null,
+				longitude: input.longitude ?? null,
+				description: input.description ?? null,
+				photo_urls: input.photoUrls ?? [],
+				expires_at: expiresAt
+			})
+			.select('*')
+			.single();
+		if (error) throw new Error(`createReport: ${error.message}`);
+		const report = rowToReport(data as ReportRow);
+
+		// Clustering runs in Postgres — same logic the demo engine mirrors.
+		const { data: eventId, error: rpcError } = await this.db.rpc('link_report_to_cluster', {
+			p_report_id: report.id
+		});
+		if (rpcError) throw new Error(`link_report_to_cluster: ${rpcError.message}`);
+
+		let event: OutageEvent | null = null;
+		if (eventId) {
+			const { data: eventRow } = await this.db
+				.from('outage_events')
+				.select('*')
+				.eq('id', eventId as string)
+				.single();
+			if (eventRow) event = rowToEvent(eventRow as EventRow);
+		}
+		return { report: reportToPublic(report), event };
+	}
+
+	async countRecentReports(sessionId: string, sinceMs: number): Promise<number> {
+		const { count, error } = await this.db
+			.from('reports')
+			.select('id', { count: 'exact', head: true })
+			.eq('session_id', sessionId)
+			.gte('created_at', new Date(sinceMs).toISOString());
+		if (error) throw new Error(`countRecentReports: ${error.message}`);
+		return count ?? 0;
+	}
+
+	async listAdminReports(): Promise<Report[]> {
+		const { data, error } = await this.db
+			.from('reports')
+			.select('*')
+			.order('is_flagged', { ascending: false })
+			.order('created_at', { ascending: false })
+			.limit(500);
+		if (error) throw new Error(`listAdminReports: ${error.message}`);
+		return (data as ReportRow[]).map(rowToReport);
+	}
+
+	private async recomputeEventOf(reportId: string): Promise<void> {
+		const { data } = await this.db
+			.from('reports')
+			.select('outage_event_id')
+			.eq('id', reportId)
+			.single();
+		const eventId = (data as { outage_event_id: string | null } | null)?.outage_event_id;
+		if (eventId) {
+			await this.db.rpc('recompute_outage_event', { p_event_id: eventId });
+		}
+	}
+
+	async setReportStatus(id: string, status: ReportStatus): Promise<void> {
+		const { error } = await this.db.from('reports').update({ status }).eq('id', id);
+		if (error) throw new Error(`setReportStatus: ${error.message}`);
+		await this.recomputeEventOf(id);
+	}
+
+	async setReportHidden(id: string, hidden: boolean): Promise<void> {
+		const { error } = await this.db.from('reports').update({ is_hidden: hidden }).eq('id', id);
+		if (error) throw new Error(`setReportHidden: ${error.message}`);
+		await this.recomputeEventOf(id);
+	}
+
+	async setReportFlagged(id: string, flagged: boolean): Promise<void> {
+		const { error } = await this.db.from('reports').update({ is_flagged: flagged }).eq('id', id);
+		if (error) throw new Error(`setReportFlagged: ${error.message}`);
+	}
+
+	async setEventStatus(id: string, status: EventStatus): Promise<void> {
+		const patch: Record<string, unknown> = { status };
+		if (status === 'resolved') patch.resolved_at = new Date().toISOString();
+		const { error } = await this.db.from('outage_events').update(patch).eq('id', id);
+		if (error) throw new Error(`setEventStatus: ${error.message}`);
+		if (status === 'resolved') {
+			await this.db
+				.from('reports')
+				.update({ status: 'resolved' })
+				.eq('outage_event_id', id)
+				.in('status', ['reported', 'multiple_reports']);
+		}
+	}
+
+	async getWhatsAppSession(phone: string): Promise<WhatsAppSession | null> {
+		const { data, error } = await this.db
+			.from('whatsapp_sessions')
+			.select('*')
+			.eq('phone_number', phone)
+			.maybeSingle();
+		if (error) throw new Error(`getWhatsAppSession: ${error.message}`);
+		if (!data) return null;
+		return {
+			phoneNumber: data.phone_number,
+			currentStep: data.current_step ?? 'idle',
+			draftReport: (data.draft_report as Record<string, unknown>) ?? {},
+			lastMessageAt: data.last_message_at ?? data.created_at
+		};
+	}
+
+	async saveWhatsAppSession(session: WhatsAppSession): Promise<void> {
+		const { error } = await this.db.from('whatsapp_sessions').upsert(
+			{
+				phone_number: session.phoneNumber,
+				current_step: session.currentStep,
+				draft_report: session.draftReport,
+				last_message_at: session.lastMessageAt
+			},
+			{ onConflict: 'phone_number' }
+		);
+		if (error) throw new Error(`saveWhatsAppSession: ${error.message}`);
+	}
+
+	async clearWhatsAppSession(phone: string): Promise<void> {
+		const { error } = await this.db
+			.from('whatsapp_sessions')
+			.delete()
+			.eq('phone_number', phone);
+		if (error) throw new Error(`clearWhatsAppSession: ${error.message}`);
+	}
+
+	async runMaintenance(): Promise<void> {
+		const { error } = await this.db.rpc('expire_stale_reports');
+		if (error) throw new Error(`expire_stale_reports: ${error.message}`);
+	}
+}

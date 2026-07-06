@@ -64,5 +64,5 @@ export async function getProvider(): Promise<DataProvider> {
 		const { DemoProvider } = await import('./demo');
 		provider = new DemoProvider();
 	}
-	return provider;
+	return provider!;
 }
