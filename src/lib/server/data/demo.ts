@@ -7,9 +7,10 @@
  * lifetime of the server process.
  */
 
-import { familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
+import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
 	AreaStat,
+	ContactMessage,
 	EventStatus,
 	NewReportInput,
 	OutageEvent,
@@ -159,6 +160,14 @@ export class DemoProvider implements DataProvider {
 		input: NewReportInput
 	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
 		const now = new Date();
+		// No device GPS? Anchor the report to its area/island so Family Island
+		// reports still show up on the map.
+		let latitude = input.latitude ?? null;
+		let longitude = input.longitude ?? null;
+		if (latitude === null || longitude === null) {
+			const fallback = fallbackCoords(input.island, input.area);
+			if (fallback) [latitude, longitude] = fallback;
+		}
 		const report: Report = {
 			id: crypto.randomUUID(),
 			sessionId: input.sessionId,
@@ -168,8 +177,8 @@ export class DemoProvider implements DataProvider {
 			outageEventId: null,
 			island: input.island,
 			area: input.area,
-			latitude: input.latitude ?? null,
-			longitude: input.longitude ?? null,
+			latitude,
+			longitude,
 			description: input.description ?? null,
 			status: 'reported',
 			photoUrls: input.photoUrls ?? [],
@@ -237,6 +246,30 @@ export class DemoProvider implements DataProvider {
 				if (member.status === 'reported') member.status = 'resolved';
 			}
 		}
+	}
+
+	// ---- contact messages ------------------------------------------------------
+
+	private contactMessages: ContactMessage[] = [];
+
+	async saveContactMessage(
+		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+	): Promise<void> {
+		this.contactMessages.push({
+			id: crypto.randomUUID(),
+			...input,
+			createdAt: new Date().toISOString(),
+			isRead: false
+		});
+	}
+
+	async listContactMessages(): Promise<ContactMessage[]> {
+		return [...this.contactMessages].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async setContactMessageRead(id: string, read: boolean): Promise<void> {
+		const msg = this.contactMessages.find((m) => m.id === id);
+		if (msg) msg.isRead = read;
 	}
 
 	// ---- whatsapp -------------------------------------------------------------

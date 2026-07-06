@@ -46,7 +46,7 @@
 	const filters = [
 		{ key: 'all', label: 'All issues' },
 		{ key: 'power_loss', label: '⚡ Power' },
-		{ key: 'streetlight', label: '🌃 Streetlights' }
+		{ key: 'streetlight', label: '🔦 Streetlights' }
 	] as const;
 </script>
 

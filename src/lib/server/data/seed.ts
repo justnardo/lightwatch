@@ -175,7 +175,7 @@ export function buildSeedReports(now: Date): Report[] {
 		{
 			area: 'Nassau Village',
 			issueType: 'power_outage',
-			hoursAgo: 9.5,
+			hoursAgo: 5.5,
 			reporter: 'nv1',
 			status: 'resolved',
 			jitter: [0.001, 0]
@@ -183,7 +183,7 @@ export function buildSeedReports(now: Date): Report[] {
 		{
 			area: 'Nassau Village',
 			issueType: 'power_outage',
-			hoursAgo: 9.1,
+			hoursAgo: 5.1,
 			reporter: 'nv2',
 			source: 'web',
 			status: 'resolved',
@@ -192,17 +192,17 @@ export function buildSeedReports(now: Date): Report[] {
 		{
 			area: 'Nassau Village',
 			issueType: 'flickering_power',
-			hoursAgo: 8.7,
+			hoursAgo: 4.7,
 			reporter: 'nv3',
 			status: 'resolved',
 			jitter: [0.001, -0.001]
 		},
 
-		// --- Golden Gates: resolved streetlight fix yesterday-ish
+		// --- Golden Gates: streetlight fix resolved a few hours ago
 		{
 			area: 'Golden Gates',
 			issueType: 'broken_streetlight',
-			hoursAgo: 11.5,
+			hoursAgo: 5.9,
 			reporter: 'gg1',
 			status: 'resolved',
 			jitter: [0, 0.001]
@@ -210,7 +210,7 @@ export function buildSeedReports(now: Date): Report[] {
 		{
 			area: 'Golden Gates',
 			issueType: 'broken_streetlight',
-			hoursAgo: 11.0,
+			hoursAgo: 5.4,
 			reporter: 'gg2',
 			source: 'web',
 			status: 'resolved',
@@ -219,7 +219,7 @@ export function buildSeedReports(now: Date): Report[] {
 		{
 			area: 'Golden Gates',
 			issueType: 'broken_streetlight',
-			hoursAgo: 10.6,
+			hoursAgo: 5.0,
 			reporter: 'gg3',
 			status: 'resolved',
 			jitter: [-0.001, -0.001]

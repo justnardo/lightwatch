@@ -8,7 +8,7 @@
  *   overlapping power_loss event instead (proof-of-event for future claims)
  */
 
-import { CLUSTER_WINDOW_HOURS, VERIFY_THRESHOLD } from '$lib/constants';
+import { CLUSTER_WINDOW_HOURS, RESOLVED_VISIBLE_HOURS, VERIFY_THRESHOLD } from '$lib/constants';
 import type { OutageEvent, Report } from '$lib/types';
 
 const WINDOW_MS = CLUSTER_WINDOW_HOURS * 3600_000;
@@ -18,6 +18,8 @@ const QUIET_MS = 2 * WINDOW_MS;
 const EXPIRE_MS = 4 * WINDOW_MS;
 /** Damage corroboration: outage activity within 12h of the damage report. */
 const CORROBORATION_MS = 12 * 3600_000;
+/** Resolved markers linger this long, then leave the map. */
+const RESOLVED_MS = RESOLVED_VISIBLE_HOURS * 3600_000;
 
 const OPEN_STATUSES = new Set(['active', 'monitoring', 'possibly_restored']);
 
@@ -127,7 +129,9 @@ export function corroborateDamage(
 /**
  * Expiry pass (mirrors expire_stale_reports): reports past their TTL become
  * 'expired'; open events quiet for 2× the window become 'possibly_restored',
- * and quiet for 4× the window become 'expired'.
+ * and quiet for 4× the window become 'expired'. Resolved reports and events
+ * stay visible for RESOLVED_VISIBLE_HOURS after resolution, then expire off
+ * the map.
  */
 export function expireStale(reports: Report[], events: OutageEvent[], now: Date): void {
 	const nowMs = now.getTime();
@@ -136,10 +140,23 @@ export function expireStale(reports: Report[], events: OutageEvent[], now: Date)
 		if (r.status === 'reported' && new Date(r.expiresAt).getTime() <= nowMs) {
 			r.status = 'expired';
 			r.updatedAt = now.toISOString();
+		} else if (
+			(r.status === 'resolved' || r.status === 'possibly_restored') &&
+			nowMs - new Date(r.updatedAt).getTime() >= RESOLVED_MS
+		) {
+			r.status = 'expired';
+			r.updatedAt = now.toISOString();
 		}
 	}
 
 	for (const e of events) {
+		if (e.status === 'resolved') {
+			const resolvedAt = e.resolvedAt ?? e.lastReportedAt;
+			if (resolvedAt !== null && nowMs - new Date(resolvedAt).getTime() >= RESOLVED_MS) {
+				e.status = 'expired';
+			}
+			continue;
+		}
 		if (e.status !== 'active' && e.status !== 'monitoring' && e.status !== 'possibly_restored') {
 			continue;
 		}

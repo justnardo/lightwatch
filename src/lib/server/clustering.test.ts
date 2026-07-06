@@ -183,4 +183,18 @@ describe('expireStale', () => {
 		expect(quietEvent.status).toBe('possibly_restored');
 		expect(busyEvent.status).toBe('active');
 	});
+
+	it('removes resolved markers 6h after resolution, keeps fresher ones', () => {
+		const oldResolved = makeReport({ status: 'resolved', updatedAt: hoursAgo(7) });
+		const freshResolved = makeReport({ status: 'resolved', updatedAt: hoursAgo(2) });
+		const oldResolvedEvent = makeEvent({ status: 'resolved', resolvedAt: hoursAgo(7) });
+		const freshResolvedEvent = makeEvent({ status: 'resolved', resolvedAt: hoursAgo(2) });
+
+		expireStale([oldResolved, freshResolved], [oldResolvedEvent, freshResolvedEvent], NOW);
+
+		expect(oldResolved.status).toBe('expired');
+		expect(freshResolved.status).toBe('resolved');
+		expect(oldResolvedEvent.status).toBe('expired');
+		expect(freshResolvedEvent.status).toBe('resolved');
+	});
 });

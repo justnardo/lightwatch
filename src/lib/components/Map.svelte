@@ -1,7 +1,14 @@
 <script lang="ts">
 	import type { Map as LeafletMap, LayerGroup } from 'leaflet';
-	import { EVENT_STATUS_META, ISSUE_TYPES, NASSAU_CENTER, REPORT_STATUS_META } from '$lib/constants';
+	import {
+		BAHAMAS_BOUNDS,
+		EVENT_STATUS_META,
+		ISSUE_TYPES,
+		NASSAU_CENTER,
+		REPORT_STATUS_META
+	} from '$lib/constants';
 	import { timeAgo } from '$lib/format';
+	import { ISSUE_ICON_SVG } from '$lib/icons';
 	import type { OutageEvent, PublicReport } from '$lib/types';
 
 	let {
@@ -45,7 +52,7 @@
 		const type = ISSUE_TYPES[r.issueType];
 		return `
 			<div style="min-width:180px">
-				<div style="font-weight:800;color:#1b2a6b">${type.icon} ${type.label}</div>
+				<div style="font-weight:800;color:#1b2a6b;display:flex;align-items:center;gap:6px">${ISSUE_ICON_SVG[r.issueType]} ${type.label}</div>
 				<div style="font-size:12px;color:#475569">${escapeHtml(r.area)}, ${escapeHtml(r.island)}</div>
 				<div style="margin-top:6px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:white;background:${meta.color}">${meta.label}</div>
 				${r.description ? `<div style="margin-top:6px;font-size:12px;color:#334155;font-style:italic">“${escapeHtml(r.description)}”</div>` : ''}
@@ -116,7 +123,19 @@
 			await import('leaflet/dist/leaflet.css');
 			if (cancelled) return;
 			leaflet = mod.default ?? mod;
-			map = leaflet.map(container, { zoomControl: true, attributionControl: true });
+			// The map is locked to The Bahamas: panning bounces back at the
+			// borders and you can't zoom out past the archipelago.
+			const bahamas = leaflet.latLngBounds(
+				[BAHAMAS_BOUNDS.minLat, BAHAMAS_BOUNDS.minLng],
+				[BAHAMAS_BOUNDS.maxLat, BAHAMAS_BOUNDS.maxLng]
+			);
+			map = leaflet.map(container, {
+				zoomControl: true,
+				attributionControl: true,
+				maxBounds: bahamas,
+				maxBoundsViscosity: 1.0,
+				minZoom: 6
+			});
 			map.setView(NASSAU_CENTER, 12);
 			leaflet
 				.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {

@@ -10,11 +10,12 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	}
 	const provider = await getProvider();
 	await provider.runMaintenance();
-	const [reports, events] = await Promise.all([
+	const [reports, events, messages] = await Promise.all([
 		provider.listAdminReports(),
-		provider.listOutageEvents()
+		provider.listOutageEvents(),
+		provider.listContactMessages()
 	]);
-	return { authed: true as const, reports, events, mode: provider.mode };
+	return { authed: true as const, reports, events, messages, mode: provider.mode };
 };
 
 const REPORT_STATUSES: ReportStatus[] = ['reported', 'possibly_restored', 'resolved', 'expired'];
@@ -75,6 +76,16 @@ export const actions: Actions = {
 		if (!id) return fail(400, { message: 'Bad request.' });
 		const provider = await getProvider();
 		await provider.setReportFlagged(id, data.get('flagged') === 'true');
+		return { success: true };
+	},
+
+	messageRead: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.setContactMessageRead(id, data.get('read') === 'true');
 		return { success: true };
 	},
 

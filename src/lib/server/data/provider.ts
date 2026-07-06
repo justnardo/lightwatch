@@ -12,6 +12,7 @@ import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import type {
 	AreaStat,
+	ContactMessage,
 	EventStatus,
 	NewReportInput,
 	OutageEvent,
@@ -40,6 +41,13 @@ export interface DataProvider {
 	setReportHidden(id: string, hidden: boolean): Promise<void>;
 	setReportFlagged(id: string, flagged: boolean): Promise<void>;
 	setEventStatus(id: string, status: EventStatus): Promise<void>;
+
+	/** Contact-us messages (reviewed in the admin panel). */
+	saveContactMessage(
+		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+	): Promise<void>;
+	listContactMessages(): Promise<ContactMessage[]>;
+	setContactMessageRead(id: string, read: boolean): Promise<void>;
 
 	/** WhatsApp conversation state. */
 	getWhatsAppSession(phone: string): Promise<WhatsAppSession | null>;

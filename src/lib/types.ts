@@ -91,6 +91,16 @@ export interface WhatsAppSession {
 	lastMessageAt: string;
 }
 
+export interface ContactMessage {
+	id: string;
+	name: string;
+	email: string | null;
+	topic: string;
+	message: string;
+	createdAt: string;
+	isRead: boolean;
+}
+
 export interface NewReportInput {
 	sessionId: string;
 	source: ReportSource;

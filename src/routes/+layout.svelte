@@ -8,7 +8,9 @@
 	const links = [
 		{ href: '/', label: 'Live Map' },
 		{ href: '/dashboard', label: 'Dashboard' },
-		{ href: '/about', label: 'About' }
+		{ href: '/faq', label: 'FAQ' },
+		{ href: '/about', label: 'About' },
+		{ href: '/contact', label: 'Contact' }
 	];
 
 	let menuOpen = $state(false);
@@ -109,6 +111,8 @@
 					<li><a href="/" class="hover:text-gold-300">Live outage map</a></li>
 					<li><a href="/report" class="hover:text-gold-300">Report an issue</a></li>
 					<li><a href="/dashboard" class="hover:text-gold-300">Community dashboard</a></li>
+					<li><a href="/faq" class="hover:text-gold-300">FAQ</a></li>
+					<li><a href="/contact" class="hover:text-gold-300">Contact us</a></li>
 					<li><a href="/privacy" class="hover:text-gold-300">Privacy</a></li>
 				</ul>
 			</div>

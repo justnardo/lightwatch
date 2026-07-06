@@ -204,5 +204,16 @@ begin
   set status = 'possibly_restored'
   where status in ('active','monitoring')
     and coalesce(last_reported_at, created_at) < (now() - interval '6 hours');
+
+  -- Resolved/restored markers stay visible for 6h, then leave the map.
+  update reports
+  set status = 'expired'
+  where status in ('resolved','possibly_restored')
+    and updated_at < (now() - interval '6 hours');
+
+  update outage_events
+  set status = 'expired'
+  where status = 'resolved'
+    and coalesce(resolved_at, updated_at) < (now() - interval '6 hours');
 end;
 $$;

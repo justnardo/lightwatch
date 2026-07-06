@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
+	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 
 	let { data, form } = $props();
 
-	let tab = $state<'queue' | 'clusters'>('queue');
+	let tab = $state<'queue' | 'clusters' | 'messages'>('queue');
 
 	const flaggedCount = $derived(
 		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
+	);
+	const unreadCount = $derived(
+		data.authed ? data.messages.filter((m) => !m.isRead).length : 0
 	);
 </script>
 
@@ -83,6 +87,17 @@
 			>
 				Clusters ({data.events.length})
 			</button>
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'messages'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'messages')}
+			>
+				Messages
+				{#if unreadCount > 0}
+					<span class="ml-1 rounded-full bg-sky-bright px-1.5 text-[10px] text-white">{unreadCount}</span>
+				{/if}
+			</button>
 		</div>
 
 		{#if tab === 'queue'}
@@ -102,8 +117,8 @@
 							{@const meta = REPORT_STATUS_META[report.status]}
 							<tr class="border-t border-slate-50 {report.isHidden ? 'opacity-40' : ''} {report.isFlagged && !report.isHidden ? 'bg-red-50/50' : ''}">
 								<td class="px-4 py-2.5">
-									<div class="font-bold text-navy-800">
-										{ISSUE_TYPES[report.issueType].icon}
+									<div class="flex items-center gap-1.5 font-bold text-navy-800">
+										<IssueIcon type={report.issueType} class="text-navy-500" />
 										{ISSUE_TYPES[report.issueType].label}
 										{#if report.isFlagged}
 											<span class="ml-1 rounded bg-red-100 px-1.5 py-px text-[10px] font-bold text-red-600">FLAGGED</span>
@@ -170,7 +185,7 @@
 					</tbody>
 				</table>
 			</div>
-		{:else}
+		{:else if tab === 'clusters'}
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.events as event (event.id)}
 					{@const meta = EVENT_STATUS_META[event.status]}
@@ -185,7 +200,7 @@
 							</span>
 						</div>
 						<div class="mt-2 text-xs text-slate-500">
-							{event.issueFamily === 'power_loss' ? '⚡ Power loss' : '🌃 Streetlight'} ·
+							{event.issueFamily === 'power_loss' ? '⚡ Power loss' : '💡 Streetlight'} ·
 							{event.reportCount} reports · <b>{event.uniqueReporterCount} unique reporters</b>
 							<br />
 							First {timeAgo(event.firstReportedAt)} · Last {timeAgo(event.lastReportedAt)}
@@ -207,6 +222,40 @@
 					</div>
 				{/each}
 			</div>
+		{:else if tab === 'messages'}
+			{#if data.messages.length === 0}
+				<p class="mt-8 text-center text-sm text-slate-400">No contact messages yet.</p>
+			{:else}
+				<div class="mt-4 space-y-3">
+					{#each data.messages as msg (msg.id)}
+						<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 {msg.isRead ? 'ring-slate-100 opacity-70' : 'ring-sky-200'}">
+							<div class="flex flex-wrap items-start justify-between gap-2">
+								<div>
+									<span class="font-extrabold text-navy-800">{msg.name}</span>
+									{#if msg.email}
+										<a href="mailto:{msg.email}" class="ml-2 text-xs text-navy-500 underline">{msg.email}</a>
+									{/if}
+									<span class="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 uppercase">
+										{msg.topic.replace('_', ' ')}
+									</span>
+									{#if !msg.isRead}
+										<span class="ml-1 rounded-full bg-sky-bright px-1.5 py-0.5 text-[10px] font-bold text-white">NEW</span>
+									{/if}
+								</div>
+								<span class="text-[11px] text-slate-400">{timeAgo(msg.createdAt)}</span>
+							</div>
+							<p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-slate-700">{msg.message}</p>
+							<form method="POST" action="?/messageRead" use:enhance class="mt-3">
+								<input type="hidden" name="id" value={msg.id} />
+								<input type="hidden" name="read" value={msg.isRead ? 'false' : 'true'} />
+								<button class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
+									{msg.isRead ? 'Mark unread' : 'Mark read'}
+								</button>
+							</form>
+						</div>
+					{/each}
+				</div>
+			{/if}
 		{/if}
 	{/if}
 </div>

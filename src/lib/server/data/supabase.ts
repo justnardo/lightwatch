@@ -9,9 +9,10 @@
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
+import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
 	AreaStat,
+	ContactMessage,
 	EventStatus,
 	IssueType,
 	NewReportInput,
@@ -192,6 +193,12 @@ export class SupabaseProvider implements DataProvider {
 		input: NewReportInput
 	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
 		const expiresAt = new Date(Date.now() + REPORT_TTL_HOURS * 3600_000).toISOString();
+		let latitude = input.latitude ?? null;
+		let longitude = input.longitude ?? null;
+		if (latitude === null || longitude === null) {
+			const fallback = fallbackCoords(input.island, input.area);
+			if (fallback) [latitude, longitude] = fallback;
+		}
 		const { data, error } = await this.db
 			.from('reports')
 			.insert({
@@ -201,8 +208,8 @@ export class SupabaseProvider implements DataProvider {
 				issue_family: familyOf(input.issueType),
 				island: input.island,
 				area: input.area,
-				latitude: input.latitude ?? null,
-				longitude: input.longitude ?? null,
+				latitude,
+				longitude,
 				description: input.description ?? null,
 				photo_urls: input.photoUrls ?? [],
 				expires_at: expiresAt
@@ -292,6 +299,54 @@ export class SupabaseProvider implements DataProvider {
 				.eq('outage_event_id', id)
 				.in('status', ['reported', 'multiple_reports']);
 		}
+	}
+
+	async saveContactMessage(
+		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+	): Promise<void> {
+		const { error } = await this.db.from('contact_messages').insert({
+			name: input.name,
+			email: input.email,
+			topic: input.topic,
+			message: input.message
+		});
+		if (error) throw new Error(`saveContactMessage: ${error.message}`);
+	}
+
+	async listContactMessages(): Promise<ContactMessage[]> {
+		const { data, error } = await this.db
+			.from('contact_messages')
+			.select('*')
+			.order('created_at', { ascending: false })
+			.limit(200);
+		if (error) throw new Error(`listContactMessages: ${error.message}`);
+		return (
+			data as Array<{
+				id: string;
+				name: string;
+				email: string | null;
+				topic: string;
+				message: string;
+				created_at: string;
+				is_read: boolean;
+			}>
+		).map((row) => ({
+			id: row.id,
+			name: row.name,
+			email: row.email,
+			topic: row.topic,
+			message: row.message,
+			createdAt: row.created_at,
+			isRead: row.is_read
+		}));
+	}
+
+	async setContactMessageRead(id: string, read: boolean): Promise<void> {
+		const { error } = await this.db
+			.from('contact_messages')
+			.update({ is_read: read })
+			.eq('id', id);
+		if (error) throw new Error(`setContactMessageRead: ${error.message}`);
 	}
 
 	async getWhatsAppSession(phone: string): Promise<WhatsAppSession | null> {

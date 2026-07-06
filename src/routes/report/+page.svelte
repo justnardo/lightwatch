@@ -1,5 +1,7 @@
 <script lang="ts">
+	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { ISLANDS, ISSUE_TYPES, NP_AREAS, roundCoord } from '$lib/constants';
+	import { FAMILY_ICON_COLOR } from '$lib/icons';
 	import type { IssueType, OutageEvent } from '$lib/types';
 
 	type Step = 'form' | 'sending' | 'done';
@@ -201,7 +203,11 @@
 						: 'border-slate-200 bg-white hover:border-navy-200'}"
 					onclick={() => (issueType = key)}
 				>
-					<div class="text-xl">{meta.icon}</div>
+					<IssueIcon
+						type={key}
+						class="text-2xl"
+						style="color:{FAMILY_ICON_COLOR[meta.family]}"
+					/>
 					<div class="mt-1 text-xs leading-tight font-bold text-navy-800">{meta.label}</div>
 				</button>
 			{/each}

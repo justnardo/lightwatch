@@ -5,15 +5,16 @@ import { getSessionId } from '$lib/server/session';
 import { validateReportInput } from '$lib/server/validate';
 import type { RequestHandler } from './$types';
 
-/** Public map/dashboard data: rounded reports + clusters. */
+/** Public map/dashboard data: rounded reports + clusters + area rollups. */
 export const GET: RequestHandler = async () => {
 	const provider = await getProvider();
 	await provider.runMaintenance();
-	const [reports, events] = await Promise.all([
+	const [reports, events, areaStats] = await Promise.all([
 		provider.listPublicReports(),
-		provider.listOutageEvents()
+		provider.listOutageEvents(),
+		provider.getAreaStats()
 	]);
-	return json({ ok: true, mode: provider.mode, reports, events });
+	return json({ ok: true, mode: provider.mode, reports, events, areaStats });
 };
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
