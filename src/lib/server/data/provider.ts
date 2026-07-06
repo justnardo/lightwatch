@@ -15,6 +15,7 @@ import type {
 	ContactMessage,
 	EventStatus,
 	NewReportInput,
+	Notice,
 	OutageEvent,
 	PublicReport,
 	Report,
@@ -42,9 +43,15 @@ export interface DataProvider {
 	setReportFlagged(id: string, flagged: boolean): Promise<void>;
 	setEventStatus(id: string, status: EventStatus): Promise<void>;
 
+	/** Public notices (admin-curated, e.g. relayed BPL announcements). */
+	listActiveNotices(): Promise<Notice[]>;
+	listAllNotices(): Promise<Notice[]>;
+	createNotice(input: Pick<Notice, 'text' | 'linkUrl'>): Promise<void>;
+	setNoticeActive(id: string, active: boolean): Promise<void>;
+
 	/** Contact-us messages (reviewed in the admin panel). */
 	saveContactMessage(
-		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+		input: Pick<ContactMessage, 'name' | 'phone' | 'email' | 'topic' | 'message'>
 	): Promise<void>;
 	listContactMessages(): Promise<ContactMessage[]>;
 	setContactMessageRead(id: string, read: boolean): Promise<void>;

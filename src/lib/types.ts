@@ -94,11 +94,21 @@ export interface WhatsAppSession {
 export interface ContactMessage {
 	id: string;
 	name: string;
-	email: string | null;
+	phone: string;
+	email: string;
 	topic: string;
 	message: string;
 	createdAt: string;
 	isRead: boolean;
+}
+
+/** Admin-curated public notice (e.g. relaying an official BPL announcement). */
+export interface Notice {
+	id: string;
+	text: string;
+	linkUrl: string | null;
+	isActive: boolean;
+	createdAt: string;
 }
 
 export interface NewReportInput {

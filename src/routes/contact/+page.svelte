@@ -1,5 +1,6 @@
 <script lang="ts">
 	let name = $state('');
+	let phone = $state('');
 	let email = $state('');
 	let topic = $state('general');
 	let message = $state('');
@@ -22,7 +23,7 @@
 			const res = await fetch('/api/contact', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ name, email, topic, message })
+				body: JSON.stringify({ name, phone, email, topic, message })
 			});
 			const body = await res.json();
 			if (!body.ok) {
@@ -61,8 +62,8 @@
 			</div>
 			<h2 class="mt-3 text-lg font-extrabold text-navy-800">Message received</h2>
 			<p class="mt-1 text-sm text-slate-500">
-				Thanks, {name.split(' ')[0]}! The First Glance Bahamas team will get back to you
-				{email ? 'at ' + email : 'as soon as possible'}.
+				Thanks, {name.split(' ')[0]}! The First Glance Bahamas team will get back to you at
+				{email} or {phone}.
 			</p>
 			<a href="/" class="mt-4 inline-block rounded-xl bg-navy-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-navy-600">
 				Back to the map
@@ -77,19 +78,32 @@
 						type="text"
 						bind:value={name}
 						maxlength="100"
+						required
 						class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
 					/>
 				</label>
 				<label class="block">
-					<span class="mb-1 block text-xs font-semibold text-slate-500">Email (for a reply)</span>
+					<span class="mb-1 block text-xs font-semibold text-slate-500">Phone number *</span>
 					<input
-						type="email"
-						bind:value={email}
-						maxlength="150"
+						type="tel"
+						bind:value={phone}
+						maxlength="30"
+						placeholder="242-555-1234"
+						required
 						class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
 					/>
 				</label>
 			</div>
+			<label class="mt-3 block">
+				<span class="mb-1 block text-xs font-semibold text-slate-500">Email *</span>
+				<input
+					type="email"
+					bind:value={email}
+					maxlength="150"
+					required
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+				/>
+			</label>
 			<label class="mt-3 block">
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Topic</span>
 				<select

@@ -13,6 +13,7 @@ import type {
 	ContactMessage,
 	EventStatus,
 	NewReportInput,
+	Notice,
 	OutageEvent,
 	PublicReport,
 	Report,
@@ -248,12 +249,49 @@ export class DemoProvider implements DataProvider {
 		}
 	}
 
+	// ---- notices ----------------------------------------------------------------
+
+	private notices: Notice[] = [
+		{
+			id: 'notice-demo-1',
+			text: 'BPL advisory: scheduled maintenance in parts of western New Providence this week — brief interruptions possible between 9 AM and 3 PM.',
+			linkUrl: 'https://www.bplco.com',
+			isActive: true,
+			createdAt: new Date(Date.now() - 2 * 3600_000).toISOString()
+		}
+	];
+
+	async listActiveNotices(): Promise<Notice[]> {
+		return this.notices
+			.filter((n) => n.isActive)
+			.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async listAllNotices(): Promise<Notice[]> {
+		return [...this.notices].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async createNotice(input: Pick<Notice, 'text' | 'linkUrl'>): Promise<void> {
+		this.notices.push({
+			id: crypto.randomUUID(),
+			text: input.text,
+			linkUrl: input.linkUrl,
+			isActive: true,
+			createdAt: new Date().toISOString()
+		});
+	}
+
+	async setNoticeActive(id: string, active: boolean): Promise<void> {
+		const notice = this.notices.find((n) => n.id === id);
+		if (notice) notice.isActive = active;
+	}
+
 	// ---- contact messages ------------------------------------------------------
 
 	private contactMessages: ContactMessage[] = [];
 
 	async saveContactMessage(
-		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+		input: Pick<ContactMessage, 'name' | 'phone' | 'email' | 'topic' | 'message'>
 	): Promise<void> {
 		this.contactMessages.push({
 			id: crypto.randomUUID(),

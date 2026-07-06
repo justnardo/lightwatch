@@ -9,12 +9,13 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async () => {
 	const provider = await getProvider();
 	await provider.runMaintenance();
-	const [reports, events, areaStats] = await Promise.all([
+	const [reports, events, areaStats, notices] = await Promise.all([
 		provider.listPublicReports(),
 		provider.listOutageEvents(),
-		provider.getAreaStats()
+		provider.getAreaStats(),
+		provider.listActiveNotices()
 	]);
-	return json({ ok: true, mode: provider.mode, reports, events, areaStats });
+	return json({ ok: true, mode: provider.mode, reports, events, areaStats, notices });
 };
 
 export const POST: RequestHandler = async ({ request, cookies }) => {

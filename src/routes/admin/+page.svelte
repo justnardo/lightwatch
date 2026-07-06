@@ -7,7 +7,7 @@
 
 	let { data, form } = $props();
 
-	let tab = $state<'queue' | 'clusters' | 'messages'>('queue');
+	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices'>('queue');
 
 	const flaggedCount = $derived(
 		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
@@ -97,6 +97,14 @@
 				{#if unreadCount > 0}
 					<span class="ml-1 rounded-full bg-sky-bright px-1.5 text-[10px] text-white">{unreadCount}</span>
 				{/if}
+			</button>
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'notices'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'notices')}
+			>
+				📢 Notices
 			</button>
 		</div>
 
@@ -232,6 +240,9 @@
 							<div class="flex flex-wrap items-start justify-between gap-2">
 								<div>
 									<span class="font-extrabold text-navy-800">{msg.name}</span>
+									{#if msg.phone}
+											<a href="tel:{msg.phone}" class="ml-2 text-xs text-navy-500 underline">📞 {msg.phone}</a>
+										{/if}
 									{#if msg.email}
 										<a href="mailto:{msg.email}" class="ml-2 text-xs text-navy-500 underline">{msg.email}</a>
 									{/if}
@@ -256,6 +267,70 @@
 					{/each}
 				</div>
 			{/if}
+		{:else if tab === 'notices'}
+			<div class="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+				<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+					Publish a notice
+				</h2>
+				<p class="mt-1 text-xs text-slate-500">
+					Shown in the ticker on the live map. Use it to relay official BPL announcements —
+					always include the link back to the source.
+				</p>
+				<form method="POST" action="?/noticeCreate" use:enhance class="mt-3">
+					<textarea
+						name="text"
+						rows="2"
+						maxlength="300"
+						required
+						placeholder="e.g. BPL advisory: planned maintenance in Coral Harbour Thursday 9 AM–1 PM."
+						class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+					></textarea>
+					<div class="mt-2 flex flex-wrap gap-2">
+						<input
+							type="text"
+							name="linkUrl"
+							placeholder="Source link (e.g. BPL Facebook post)"
+							class="min-w-0 flex-1 rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+						/>
+						<button class="rounded-xl bg-gold-400 px-5 py-2 text-sm font-extrabold text-navy-900 hover:bg-gold-300">
+							Publish
+						</button>
+					</div>
+					{#if form?.message}
+						<p class="mt-2 text-sm font-semibold text-red-600">{form.message}</p>
+					{/if}
+				</form>
+			</div>
+
+			<div class="mt-4 space-y-2.5">
+				{#each data.notices as notice (notice.id)}
+					<div class="flex items-start justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 {notice.isActive ? 'ring-gold-200' : 'ring-slate-100 opacity-60'}">
+						<div class="min-w-0">
+							<p class="text-sm leading-relaxed text-slate-700">{notice.text}</p>
+							<div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+								{timeAgo(notice.createdAt)}
+								{#if notice.linkUrl}
+									<a href={notice.linkUrl} target="_blank" rel="noopener noreferrer" class="text-navy-500 underline">
+										{notice.linkUrl}
+									</a>
+								{/if}
+								{#if notice.isActive}
+									<span class="rounded-full bg-gold-100 px-1.5 py-px font-bold text-gold-700">LIVE</span>
+								{:else}
+									<span class="rounded-full bg-slate-100 px-1.5 py-px font-bold text-slate-500">RETIRED</span>
+								{/if}
+							</div>
+						</div>
+						<form method="POST" action="?/noticeActive" use:enhance class="shrink-0">
+							<input type="hidden" name="id" value={notice.id} />
+							<input type="hidden" name="active" value={notice.isActive ? 'false' : 'true'} />
+							<button class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
+								{notice.isActive ? 'Retire' : 'Re-publish'}
+							</button>
+						</form>
+					</div>
+				{/each}
+			</div>
 		{/if}
 	{/if}
 </div>

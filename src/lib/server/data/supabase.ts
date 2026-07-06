@@ -16,6 +16,7 @@ import type {
 	EventStatus,
 	IssueType,
 	NewReportInput,
+	Notice,
 	OutageEvent,
 	PublicReport,
 	Report,
@@ -301,11 +302,65 @@ export class SupabaseProvider implements DataProvider {
 		}
 	}
 
+	private noticeRowToNotice(row: {
+		id: string;
+		text: string;
+		link_url: string | null;
+		is_active: boolean;
+		created_at: string;
+	}): Notice {
+		return {
+			id: row.id,
+			text: row.text,
+			linkUrl: row.link_url,
+			isActive: row.is_active,
+			createdAt: row.created_at
+		};
+	}
+
+	async listActiveNotices(): Promise<Notice[]> {
+		const { data, error } = await this.db
+			.from('notices')
+			.select('*')
+			.eq('is_active', true)
+			.order('created_at', { ascending: false })
+			.limit(10);
+		if (error) throw new Error(`listActiveNotices: ${error.message}`);
+		return (data as Parameters<typeof this.noticeRowToNotice>[0][]).map((r) =>
+			this.noticeRowToNotice(r)
+		);
+	}
+
+	async listAllNotices(): Promise<Notice[]> {
+		const { data, error } = await this.db
+			.from('notices')
+			.select('*')
+			.order('created_at', { ascending: false })
+			.limit(100);
+		if (error) throw new Error(`listAllNotices: ${error.message}`);
+		return (data as Parameters<typeof this.noticeRowToNotice>[0][]).map((r) =>
+			this.noticeRowToNotice(r)
+		);
+	}
+
+	async createNotice(input: Pick<Notice, 'text' | 'linkUrl'>): Promise<void> {
+		const { error } = await this.db
+			.from('notices')
+			.insert({ text: input.text, link_url: input.linkUrl });
+		if (error) throw new Error(`createNotice: ${error.message}`);
+	}
+
+	async setNoticeActive(id: string, active: boolean): Promise<void> {
+		const { error } = await this.db.from('notices').update({ is_active: active }).eq('id', id);
+		if (error) throw new Error(`setNoticeActive: ${error.message}`);
+	}
+
 	async saveContactMessage(
-		input: Pick<ContactMessage, 'name' | 'email' | 'topic' | 'message'>
+		input: Pick<ContactMessage, 'name' | 'phone' | 'email' | 'topic' | 'message'>
 	): Promise<void> {
 		const { error } = await this.db.from('contact_messages').insert({
 			name: input.name,
+			phone: input.phone,
 			email: input.email,
 			topic: input.topic,
 			message: input.message
@@ -324,6 +379,7 @@ export class SupabaseProvider implements DataProvider {
 			data as Array<{
 				id: string;
 				name: string;
+				phone: string | null;
 				email: string | null;
 				topic: string;
 				message: string;
@@ -333,7 +389,8 @@ export class SupabaseProvider implements DataProvider {
 		).map((row) => ({
 			id: row.id,
 			name: row.name,
-			email: row.email,
+			phone: row.phone ?? '',
+			email: row.email ?? '',
 			topic: row.topic,
 			message: row.message,
 			createdAt: row.created_at,

@@ -28,6 +28,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	}
 
 	const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
+	const phone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
 	const email = typeof body.email === 'string' ? body.email.trim().slice(0, 150) : '';
 	const topic = typeof body.topic === 'string' && TOPICS.includes(body.topic) ? body.topic : 'general';
 	const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
@@ -35,8 +36,19 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	if (name.length === 0) {
 		return json({ ok: false, error: 'Please tell us your name.' }, { status: 400 });
 	}
-	if (email.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-		return json({ ok: false, error: 'That email address doesn’t look right.' }, { status: 400 });
+	// Accept local and international formats: digits with optional +, spaces, dashes, parens.
+	const phoneDigits = phone.replace(/\D/g, '');
+	if (phoneDigits.length < 7 || phoneDigits.length > 15 || !/^[+()\-\s\d.]+$/.test(phone)) {
+		return json(
+			{ ok: false, error: 'Please enter a valid phone number (e.g. 242-555-1234).' },
+			{ status: 400 }
+		);
+	}
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+		return json(
+			{ ok: false, error: 'Please enter a valid email address.' },
+			{ status: 400 }
+		);
 	}
 	if (message.length < 10) {
 		return json(
@@ -46,7 +58,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	}
 
 	const provider = await getProvider();
-	await provider.saveContactMessage({ name, email: email || null, topic, message });
+	await provider.saveContactMessage({ name, phone, email, topic, message });
 
 	recent.push(now);
 	submissionLog.set(sessionId, recent);

@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
+	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Map from '$lib/components/Map.svelte';
+	import NoticeTicker from '$lib/components/NoticeTicker.svelte';
 	import { EVENT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
-	import type { OutageEvent, PublicReport } from '$lib/types';
+	import type { Notice, OutageEvent, PublicReport } from '$lib/types';
 
 	let { data } = $props();
 
-	// Intentional: hydrate once from the server load, then live-poll takes over.
+	// Hydrate once from the server load, then live-poll takes over.
 	// svelte-ignore state_referenced_locally
 	let reports = $state<PublicReport[]>(data.reports);
 	// svelte-ignore state_referenced_locally
 	let events = $state<OutageEvent[]>(data.events);
+	// svelte-ignore state_referenced_locally
+	let notices = $state<Notice[]>(data.notices);
 	let filter = $state<'all' | 'power_loss' | 'streetlight'>('all');
 
 	const activeEvents = $derived(
@@ -35,6 +39,7 @@
 				if (body.ok) {
 					reports = body.reports;
 					events = body.events;
+					notices = body.notices ?? [];
 				}
 			} catch {
 				// offline — keep showing the last data we had
@@ -48,127 +53,181 @@
 		{ key: 'power_loss', label: '⚡ Power' },
 		{ key: 'streetlight', label: '🔦 Streetlights' }
 	] as const;
+
+	const legend = [
+		{ size: 'h-4 w-4', color: '#f5a800', label: 'Verified outage cluster (3+ reporters) — pulses live' },
+		{ size: 'h-3.5 w-3.5', color: '#29abe2', label: 'Streetlight cluster / multiple reports' },
+		{ size: 'h-2.5 w-2.5', color: '#f5a800', label: 'Single report (location approximate)' },
+		{ size: 'h-3.5 w-3.5', color: '#16a34a', label: 'Resolved' }
+	];
 </script>
 
 <svelte:head>
 	<title>LightWatch242 — Live community outage map for The Bahamas</title>
 </svelte:head>
 
-<div class="flex h-[calc(100dvh-6.5rem)] min-h-[480px] flex-col lg:flex-row">
-	<!-- Sidebar -->
-	<aside
-		class="order-2 flex w-full flex-col border-t border-slate-200 bg-white lg:order-1 lg:w-80 lg:border-t-0 lg:border-r"
-	>
-		<div class="border-b border-slate-100 p-4">
-			<div class="flex items-center justify-between gap-2">
-				<h1 class="text-base font-extrabold text-navy-700">Live Community Map</h1>
-				<DemoBadge mode={data.mode} />
+<NoticeTicker {notices} />
+
+<div class="flex flex-col lg:h-[calc(100dvh-6.5rem)] lg:min-h-[540px] lg:flex-row">
+	<!-- Map: first on every screen size -->
+	<div class="relative h-[52dvh] min-h-[320px] lg:order-2 lg:h-auto lg:flex-1">
+		<Map {reports} {events} {filter} />
+
+		<!-- Floating stat pills over the map -->
+		<div class="pointer-events-none absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 gap-2">
+			<div class="rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur">
+				<span class="text-sm font-black text-gold-300 tabular-nums">{verifiedCount}</span>
+				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">verified</span>
 			</div>
-			<div class="mt-3 grid grid-cols-3 gap-2 text-center">
-				<div class="rounded-xl bg-gold-50 px-2 py-2.5 ring-1 ring-gold-200">
-					<div class="text-xl font-extrabold text-gold-600">{verifiedCount}</div>
-					<div class="text-[10px] font-semibold tracking-wide text-gold-700 uppercase">
-						Verified outages
-					</div>
-				</div>
-				<div class="rounded-xl bg-navy-50 px-2 py-2.5 ring-1 ring-navy-100">
-					<div class="text-xl font-extrabold text-navy-700">{last24h}</div>
-					<div class="text-[10px] font-semibold tracking-wide text-navy-600 uppercase">
-						Reports · 24h
-					</div>
-				</div>
-				<div class="rounded-xl bg-sky-50 px-2 py-2.5 ring-1 ring-sky-200">
-					<div class="text-xl font-extrabold text-sky-700">{areasAffected}</div>
-					<div class="text-[10px] font-semibold tracking-wide text-sky-700 uppercase">
-						Areas affected
-					</div>
-				</div>
+			<div class="rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur">
+				<span class="text-sm font-black text-white tabular-nums">{last24h}</span>
+				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">24h reports</span>
 			</div>
-			<div class="mt-3 flex gap-1.5">
-				{#each filters as f (f.key)}
-					<button
-						class="rounded-full px-3 py-1 text-xs font-semibold transition-colors {filter === f.key
-							? 'bg-navy-700 text-white'
-							: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
-						onclick={() => (filter = f.key)}
-					>
-						{f.label}
-					</button>
-				{/each}
+			<div class="hidden rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur sm:block">
+				<span class="text-sm font-black text-sky-300 tabular-nums">{areasAffected}</span>
+				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">areas</span>
 			</div>
 		</div>
 
+		<!-- Filter chips over the map (leave room for the mobile Report button) -->
+		<div
+			class="absolute bottom-4 left-3 z-[1000] flex max-w-[calc(100%-8.5rem)] gap-1.5 overflow-x-auto pb-0.5 lg:left-1/2 lg:max-w-none lg:-translate-x-1/2 lg:overflow-visible"
+		>
+			{#each filters as f (f.key)}
+				<button
+					class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-lg backdrop-blur transition-colors {filter ===
+					f.key
+						? 'bg-navy-800 text-white'
+						: 'bg-white/90 text-slate-700 hover:bg-white'}"
+					onclick={() => (filter = f.key)}
+				>
+					{f.label}
+				</button>
+			{/each}
+		</div>
+
+		<!-- Floating report button (mobile only) -->
+		<a
+			href="/report"
+			class="absolute right-3 bottom-4 z-[1000] flex items-center gap-1.5 rounded-full bg-gold-400 px-4 py-2.5 text-sm font-extrabold text-navy-900 shadow-xl transition-transform active:scale-95 lg:hidden"
+		>
+			⚡ Report
+		</a>
+	</div>
+
+	<!-- Sidebar -->
+	<aside
+		class="flex w-full flex-col bg-white lg:order-1 lg:w-[340px] lg:min-w-[340px] lg:border-r lg:border-slate-200"
+	>
+		<!-- Header block -->
+		<div class="bg-gradient-to-br from-navy-800 to-navy-900 px-4 py-4">
+			<div class="flex items-center justify-between gap-2">
+				<h1 class="text-base font-extrabold text-white">Live Community Map</h1>
+				<DemoBadge mode={data.mode} />
+			</div>
+			<p class="mt-0.5 text-xs text-navy-200">
+				Community-reported outages across The Bahamas — updates every 30 seconds.
+			</p>
+			<div class="mt-3 grid grid-cols-3 gap-2 text-center">
+				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
+					<div class="text-xl font-black text-gold-300 tabular-nums">{verifiedCount}</div>
+					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Verified</div>
+				</div>
+				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
+					<div class="text-xl font-black text-white tabular-nums">{last24h}</div>
+					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Reports 24h</div>
+				</div>
+				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
+					<div class="text-xl font-black text-sky-300 tabular-nums">{areasAffected}</div>
+					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Areas</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Active areas -->
 		<div class="min-h-0 flex-1 overflow-y-auto">
-			<h2 class="px-4 pt-3 pb-1 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-				Active areas
-			</h2>
+			<div class="flex items-center justify-between px-4 pt-3.5 pb-1.5">
+				<h2 class="text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+					Active areas
+				</h2>
+				<span class="flex items-center gap-1 text-[10px] font-bold text-emerald-600">
+					<span class="relative flex h-1.5 w-1.5">
+						<span class="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+						<span class="relative h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+					</span>
+					LIVE
+				</span>
+			</div>
+
 			{#if activeEvents.length === 0}
-				<p class="px-4 py-6 text-center text-sm text-slate-400">
+				<p class="px-4 py-8 text-center text-sm text-slate-400">
 					No active outage clusters right now. 🎉
 				</p>
 			{:else}
-				<ul>
+				<ul class="px-3 pb-2">
 					{#each activeEvents as event (event.id)}
 						{@const meta = EVENT_STATUS_META[event.status]}
-						<li class="border-b border-slate-50 px-4 py-2.5">
+						<li
+							class="mb-1.5 rounded-xl border-l-4 bg-slate-50 px-3 py-2.5"
+							style="border-color:{meta.color}"
+						>
 							<div class="flex items-center justify-between gap-2">
-								<span class="text-sm font-bold text-navy-800">{event.area}</span>
+								<span class="flex items-center gap-1.5 truncate text-sm font-bold text-navy-800">
+									{#if event.dominantIssueType}
+										<IssueIcon type={event.dominantIssueType} class="shrink-0 text-slate-400" />
+									{/if}
+									{event.area}
+								</span>
 								<span
-									class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+									class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
 									style="background:{meta.color}"
 								>
 									{meta.label}
 								</span>
 							</div>
-							<div class="mt-0.5 text-xs text-slate-500">
+							<div class="mt-0.5 text-[11px] text-slate-500">
 								{event.island} · {event.uniqueReporterCount}
-								reporter{event.uniqueReporterCount === 1 ? '' : 's'} · {timeAgo(
-									event.lastReportedAt
-								)}
+								reporter{event.uniqueReporterCount === 1 ? '' : 's'} · {timeAgo(event.lastReportedAt)}
 							</div>
 						</li>
 					{/each}
 				</ul>
 			{/if}
 
-			<div class="p-4">
-				<h2 class="pb-1.5 text-[11px] font-bold tracking-wider text-slate-400 uppercase">Legend</h2>
-				<ul class="space-y-1.5 text-xs text-slate-600">
-					<li class="flex items-center gap-2">
-						<span class="inline-block h-4 w-4 rounded-full border-2 border-white bg-gold-400 shadow"
-						></span>
-						Verified outage cluster (3+ reporters) — pulses live
-					</li>
-					<li class="flex items-center gap-2">
-						<span
-							class="inline-block h-3.5 w-3.5 rounded-full border-2 border-white shadow"
-							style="background:#29abe2"
-						></span>
-						Streetlight cluster / multiple reports
-					</li>
-					<li class="flex items-center gap-2">
-						<span
-							class="inline-block h-2.5 w-2.5 rounded-full border border-white shadow"
-							style="background:#f5a800"
-						></span>
-						Single report (location approximate)
-					</li>
-					<li class="flex items-center gap-2">
-						<span
-							class="inline-block h-3.5 w-3.5 rounded-full border-2 border-white shadow"
-							style="background:#16a34a"
-						></span>
-						Resolved
-					</li>
+			<!-- Legend -->
+			<details class="group border-t border-slate-100 px-4 py-3 open:pb-4" open>
+				<summary class="flex cursor-pointer items-center justify-between text-[11px] font-extrabold tracking-wider text-slate-400 uppercase select-none">
+					Map legend
+					<svg
+						class="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke="currentColor"
+						stroke-width="2.5"
+					>
+						<path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+					</svg>
+				</summary>
+				<ul class="mt-2.5 space-y-1.5 text-xs text-slate-600">
+					{#each legend as item (item.label)}
+						<li class="flex items-center gap-2">
+							<span
+								class="inline-block {item.size} shrink-0 rounded-full border-2 border-white shadow"
+								style="background:{item.color}"
+							></span>
+							{item.label}
+						</li>
+					{/each}
 				</ul>
-				<p class="mt-3 text-[11px] leading-relaxed text-slate-400">
+				<p class="mt-2.5 text-[11px] leading-relaxed text-slate-400">
 					Locations are rounded to protect privacy. A cluster becomes “verified” when 3 or more
 					different people report the same kind of issue in the same area.
 				</p>
-			</div>
+			</details>
 		</div>
 
-		<div class="border-t border-slate-100 p-3 lg:block">
+		<!-- Report CTA (desktop; mobile has the floating button) -->
+		<div class="hidden border-t border-slate-100 p-3 lg:block">
 			<a
 				href="/report"
 				class="block rounded-xl bg-gold-400 px-4 py-3 text-center text-sm font-extrabold text-navy-900 shadow-sm transition-colors hover:bg-gold-300"
@@ -177,9 +236,4 @@
 			</a>
 		</div>
 	</aside>
-
-	<!-- Map -->
-	<div class="order-1 min-h-[320px] flex-1 lg:order-2">
-		<Map {reports} {events} {filter} />
-	</div>
 </div>
