@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import type { OutageEvent, Report } from '$lib/types';
+import { assignToEvent, corroborateDamage, expireStale, recomputeEvent } from './clustering';
+
+const NOW = new Date('2026-07-06T20:00:00Z');
+
+function hoursAgo(h: number): string {
+	return new Date(NOW.getTime() - h * 3600_000).toISOString();
+}
+
+let seq = 0;
+function makeReport(overrides: Partial<Report> = {}): Report {
+	seq += 1;
+	return {
+		id: `r-${seq}`,
+		sessionId: `s-${seq}`,
+		source: 'web',
+		issueType: 'power_outage',
+		issueFamily: 'power_loss',
+		outageEventId: null,
+		island: 'New Providence',
+		area: 'Pinewood Gardens',
+		latitude: 25.011,
+		longitude: -77.325,
+		description: null,
+		status: 'reported',
+		photoUrls: [],
+		createdAt: hoursAgo(1),
+		updatedAt: hoursAgo(1),
+		expiresAt: hoursAgo(-11),
+		isFlagged: false,
+		isHidden: false,
+		...overrides
+	};
+}
+
+function makeEvent(overrides: Partial<OutageEvent> = {}): OutageEvent {
+	seq += 1;
+	return {
+		id: `e-${seq}`,
+		island: 'New Providence',
+		area: 'Pinewood Gardens',
+		centerLatitude: 25.011,
+		centerLongitude: -77.325,
+		issueFamily: 'power_loss',
+		dominantIssueType: 'power_outage',
+		status: 'monitoring',
+		reportCount: 1,
+		uniqueReporterCount: 1,
+		firstReportedAt: hoursAgo(1),
+		lastReportedAt: hoursAgo(1),
+		resolvedAt: null,
+		...overrides
+	};
+}
+
+describe('assignToEvent', () => {
+	it('joins an open event in the same island+area+family within the window', () => {
+		const event = makeEvent({ lastReportedAt: hoursAgo(1) });
+		const report = makeReport({ issueType: 'flickering_power' });
+		expect(assignToEvent(report, [event], NOW)?.id).toBe(event.id);
+	});
+
+	it('collapses different power-loss symptoms into one event (family grouping)', () => {
+		const event = makeEvent({ dominantIssueType: 'power_outage' });
+		const lowVoltage = makeReport({ issueType: 'low_voltage' });
+		expect(assignToEvent(lowVoltage, [event], NOW)?.id).toBe(event.id);
+	});
+
+	it('keeps streetlight reports out of power-loss events', () => {
+		const event = makeEvent({ issueFamily: 'power_loss' });
+		const streetlight = makeReport({
+			issueType: 'broken_streetlight',
+			issueFamily: 'streetlight'
+		});
+		expect(assignToEvent(streetlight, [event], NOW)).toBeNull();
+	});
+
+	it('ignores events outside the 3h window', () => {
+		const stale = makeEvent({ lastReportedAt: hoursAgo(4) });
+		expect(assignToEvent(makeReport(), [stale], NOW)).toBeNull();
+	});
+
+	it('ignores resolved/expired events', () => {
+		const resolved = makeEvent({ status: 'resolved' });
+		const expired = makeEvent({ status: 'expired' });
+		expect(assignToEvent(makeReport(), [resolved, expired], NOW)).toBeNull();
+	});
+
+	it('never assigns appliance_damage to an event', () => {
+		const event = makeEvent();
+		const damage = makeReport({
+			issueType: 'appliance_damage',
+			issueFamily: 'appliance_damage'
+		});
+		expect(assignToEvent(damage, [event], NOW)).toBeNull();
+	});
+
+	it('requires matching area', () => {
+		const event = makeEvent({ area: 'Carmichael' });
+		expect(assignToEvent(makeReport({ area: 'Fox Hill' }), [event], NOW)).toBeNull();
+	});
+});
+
+describe('recomputeEvent', () => {
+	it('counts unique reporters, not raw submissions', () => {
+		const event = makeEvent();
+		const spammer = [
+			makeReport({ sessionId: 'same' }),
+			makeReport({ sessionId: 'same' }),
+			makeReport({ sessionId: 'same' })
+		];
+		const updated = recomputeEvent(event, spammer);
+		expect(updated.reportCount).toBe(3);
+		expect(updated.uniqueReporterCount).toBe(1);
+		expect(updated.status).toBe('monitoring');
+	});
+
+	it('promotes to active at 3 distinct reporters', () => {
+		const event = makeEvent();
+		const updated = recomputeEvent(event, [makeReport(), makeReport(), makeReport()]);
+		expect(updated.uniqueReporterCount).toBe(3);
+		expect(updated.status).toBe('active');
+	});
+
+	it('picks the dominant issue type and averages the centroid', () => {
+		const event = makeEvent();
+		const updated = recomputeEvent(event, [
+			makeReport({ issueType: 'power_outage', latitude: 25.0, longitude: -77.3 }),
+			makeReport({ issueType: 'power_outage', latitude: 25.02, longitude: -77.32 }),
+			makeReport({ issueType: 'flickering_power', latitude: 25.01, longitude: -77.31 })
+		]);
+		expect(updated.dominantIssueType).toBe('power_outage');
+		expect(updated.centerLatitude).toBeCloseTo(25.01, 5);
+		expect(updated.centerLongitude).toBeCloseTo(-77.31, 5);
+	});
+
+	it('excludes hidden reports and never demotes resolved events', () => {
+		const resolved = makeEvent({ status: 'resolved' });
+		const updated = recomputeEvent(resolved, [
+			makeReport({ isHidden: true }),
+			makeReport(),
+			makeReport(),
+			makeReport()
+		]);
+		expect(updated.reportCount).toBe(3);
+		expect(updated.status).toBe('resolved');
+	});
+});
+
+describe('corroborateDamage', () => {
+	it('links appliance damage to an overlapping power_loss event', () => {
+		const event = makeEvent({ status: 'active', lastReportedAt: hoursAgo(2) });
+		const damage = makeReport({
+			issueType: 'appliance_damage',
+			issueFamily: 'appliance_damage'
+		});
+		expect(corroborateDamage(damage, [event], NOW)?.id).toBe(event.id);
+	});
+
+	it('does not link to streetlight events or other areas', () => {
+		const street = makeEvent({ issueFamily: 'streetlight' });
+		const elsewhere = makeEvent({ area: 'Carmichael' });
+		const damage = makeReport({
+			issueType: 'appliance_damage',
+			issueFamily: 'appliance_damage'
+		});
+		expect(corroborateDamage(damage, [street, elsewhere], NOW)).toBeNull();
+	});
+});
+
+describe('expireStale', () => {
+	it('expires reports past their TTL and quiet events', () => {
+		const oldReport = makeReport({ expiresAt: hoursAgo(1) });
+		const freshReport = makeReport({ expiresAt: hoursAgo(-5) });
+		const quietEvent = makeEvent({ status: 'active', lastReportedAt: hoursAgo(7) });
+		const busyEvent = makeEvent({ status: 'active', lastReportedAt: hoursAgo(1) });
+
+		expireStale([oldReport, freshReport], [quietEvent, busyEvent], NOW);
+
+		expect(oldReport.status).toBe('expired');
+		expect(freshReport.status).toBe('reported');
+		expect(quietEvent.status).toBe('possibly_restored');
+		expect(busyEvent.status).toBe('active');
+	});
+});

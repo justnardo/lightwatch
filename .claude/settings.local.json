@@ -6,7 +6,8 @@
       "Bash(npx --yes sv create --help)",
       "Bash(npx --yes sv create . --template minimal --types ts --add tailwindcss vitest=usages:unit \"sveltekit-adapter=adapter:vercel\" --no-dir-check --no-download-check --install npm)",
       "Bash(npx --yes sv create . --template minimal --types ts --add \"tailwindcss=plugins:forms\" \"vitest=usages:unit\" \"sveltekit-adapter=adapter:vercel\" --no-dir-check --no-download-check --install npm)",
-      "Bash(npm i *)"
+      "Bash(npm i *)",
+      "Bash(npx vitest *)"
     ]
   }
 }

@@ -1,0 +1,154 @@
+/**
+ * Clustering engine — TypeScript mirror of supabase/migrations/0003_clustering.sql.
+ *
+ * Used by the DemoProvider so demo mode behaves exactly like production:
+ * - clusters form per (island, area, issue_family) within a rolling window
+ * - verification is driven by DISTINCT reporters, never raw submissions
+ * - appliance damage never forms clusters; it corroborates against an
+ *   overlapping power_loss event instead (proof-of-event for future claims)
+ */
+
+import { CLUSTER_WINDOW_HOURS, VERIFY_THRESHOLD } from '$lib/constants';
+import type { OutageEvent, Report } from '$lib/types';
+
+const WINDOW_MS = CLUSTER_WINDOW_HOURS * 3600_000;
+/** An event quiet for 2× the cluster window is probably restored… */
+const QUIET_MS = 2 * WINDOW_MS;
+/** …and quiet for 4× the window is expired. */
+const EXPIRE_MS = 4 * WINDOW_MS;
+/** Damage corroboration: outage activity within 12h of the damage report. */
+const CORROBORATION_MS = 12 * 3600_000;
+
+const OPEN_STATUSES = new Set(['active', 'monitoring', 'possibly_restored']);
+
+/**
+ * Find the open event this report should join: same island + area +
+ * issue_family, still receiving reports within the cluster window.
+ * Appliance damage never joins an event this way.
+ */
+export function assignToEvent(
+	report: Report,
+	events: OutageEvent[],
+	now: Date
+): OutageEvent | null {
+	if (report.issueFamily === 'appliance_damage') return null;
+	return (
+		events.find(
+			(e) =>
+				OPEN_STATUSES.has(e.status) &&
+				e.issueFamily === report.issueFamily &&
+				e.island === report.island &&
+				e.area === report.area &&
+				e.lastReportedAt !== null &&
+				now.getTime() - new Date(e.lastReportedAt).getTime() <= WINDOW_MS
+		) ?? null
+	);
+}
+
+/**
+ * Recompute an event's rollups from its non-hidden member reports and
+ * promote to 'active' (verified) once enough DISTINCT reporters contribute.
+ * Resolved/expired states are never demoted.
+ */
+export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEvent {
+	const visible = members.filter((r) => !r.isHidden);
+
+	const typeCounts = new Map<string, number>();
+	const reporters = new Set<string>();
+	let latSum = 0;
+	let lngSum = 0;
+	let coordCount = 0;
+	let first: string | null = null;
+	let last: string | null = null;
+
+	for (const r of visible) {
+		reporters.add(r.sessionId);
+		typeCounts.set(r.issueType, (typeCounts.get(r.issueType) ?? 0) + 1);
+		if (r.latitude !== null && r.longitude !== null) {
+			latSum += r.latitude;
+			lngSum += r.longitude;
+			coordCount += 1;
+		}
+		if (first === null || r.createdAt < first) first = r.createdAt;
+		if (last === null || r.createdAt > last) last = r.createdAt;
+	}
+
+	let dominant: OutageEvent['dominantIssueType'] = event.dominantIssueType;
+	let best = 0;
+	for (const [type, count] of typeCounts) {
+		if (count > best) {
+			best = count;
+			dominant = type as OutageEvent['dominantIssueType'];
+		}
+	}
+
+	const terminal = event.status === 'resolved' || event.status === 'expired';
+	return {
+		...event,
+		reportCount: visible.length,
+		uniqueReporterCount: reporters.size,
+		firstReportedAt: first,
+		lastReportedAt: last,
+		dominantIssueType: dominant,
+		centerLatitude: coordCount > 0 ? latSum / coordCount : event.centerLatitude,
+		centerLongitude: coordCount > 0 ? lngSum / coordCount : event.centerLongitude,
+		status: terminal
+			? event.status
+			: reporters.size >= VERIFY_THRESHOLD
+				? 'active'
+				: 'monitoring'
+	};
+}
+
+/**
+ * Link an appliance-damage report to a corroborating power_loss event in the
+ * same island + area with activity within 12h. Returns the event or null.
+ */
+export function corroborateDamage(
+	report: Report,
+	events: OutageEvent[],
+	now: Date
+): OutageEvent | null {
+	if (report.issueFamily !== 'appliance_damage') return null;
+	const reportTime = new Date(report.createdAt).getTime() || now.getTime();
+	return (
+		events.find(
+			(e) =>
+				e.issueFamily === 'power_loss' &&
+				e.status !== 'expired' &&
+				e.island === report.island &&
+				e.area === report.area &&
+				e.lastReportedAt !== null &&
+				Math.abs(reportTime - new Date(e.lastReportedAt).getTime()) <= CORROBORATION_MS
+		) ?? null
+	);
+}
+
+/**
+ * Expiry pass (mirrors expire_stale_reports): reports past their TTL become
+ * 'expired'; open events quiet for 2× the window become 'possibly_restored',
+ * and quiet for 4× the window become 'expired'.
+ */
+export function expireStale(reports: Report[], events: OutageEvent[], now: Date): void {
+	const nowMs = now.getTime();
+
+	for (const r of reports) {
+		if (r.status === 'reported' && new Date(r.expiresAt).getTime() <= nowMs) {
+			r.status = 'expired';
+			r.updatedAt = now.toISOString();
+		}
+	}
+
+	for (const e of events) {
+		if (e.status !== 'active' && e.status !== 'monitoring' && e.status !== 'possibly_restored') {
+			continue;
+		}
+		if (e.lastReportedAt === null) continue;
+		const quiet = nowMs - new Date(e.lastReportedAt).getTime();
+		if (quiet >= EXPIRE_MS) {
+			e.status = 'expired';
+		} else if (quiet >= QUIET_MS && e.status !== 'possibly_restored') {
+			e.status = 'possibly_restored';
+		}
+	}
+}
