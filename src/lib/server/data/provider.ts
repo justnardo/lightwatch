@@ -1,0 +1,68 @@
+/**
+ * DataProvider — the single seam between the app and its storage.
+ *
+ * Every page load, API route, and the WhatsApp state machine talk to this
+ * interface only. Two implementations exist:
+ *   - DemoProvider    (default): in-memory, seeded, TS clustering engine
+ *   - SupabaseProvider: activates when PUBLIC_SUPABASE_URL and
+ *     SUPABASE_SERVICE_ROLE_KEY are present in the environment
+ */
+
+import { env } from '$env/dynamic/private';
+import { env as publicEnv } from '$env/dynamic/public';
+import type {
+	AreaStat,
+	EventStatus,
+	NewReportInput,
+	OutageEvent,
+	PublicReport,
+	Report,
+	ReportStatus,
+	WhatsAppSession
+} from '$lib/types';
+
+export interface DataProvider {
+	readonly mode: 'demo' | 'supabase';
+
+	/** Non-hidden, non-expired reports with coordinates rounded to ~110 m. */
+	listPublicReports(): Promise<PublicReport[]>;
+	listOutageEvents(): Promise<OutageEvent[]>;
+	getAreaStats(): Promise<AreaStat[]>;
+
+	/** Validated insert; runs cluster assignment and returns the joined event. */
+	createReport(input: NewReportInput): Promise<{ report: PublicReport; event: OutageEvent | null }>;
+	/** Reports created by this session since the given timestamp (rate limiting). */
+	countRecentReports(sessionId: string, sinceMs: number): Promise<number>;
+
+	/** Admin surfaces — exact coordinates, hidden/flagged included. */
+	listAdminReports(): Promise<Report[]>;
+	setReportStatus(id: string, status: ReportStatus): Promise<void>;
+	setReportHidden(id: string, hidden: boolean): Promise<void>;
+	setReportFlagged(id: string, flagged: boolean): Promise<void>;
+	setEventStatus(id: string, status: EventStatus): Promise<void>;
+
+	/** WhatsApp conversation state. */
+	getWhatsAppSession(phone: string): Promise<WhatsAppSession | null>;
+	saveWhatsAppSession(session: WhatsAppSession): Promise<void>;
+	clearWhatsAppSession(phone: string): Promise<void>;
+
+	/** Expiry pass — run on a schedule and after writes. */
+	runMaintenance(): Promise<void>;
+}
+
+let provider: DataProvider | null = null;
+
+export async function getProvider(): Promise<DataProvider> {
+	if (provider) return provider;
+	const url = publicEnv.PUBLIC_SUPABASE_URL;
+	const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+	if (url && serviceKey) {
+		// Dynamic import keeps supabase-js out of the demo path entirely.
+		const { SupabaseProvider } = await import('./supabase');
+		provider = new SupabaseProvider(url, serviceKey);
+	} else {
+		const { DemoProvider } = await import('./demo');
+		provider = new DemoProvider();
+	}
+	return provider;
+}
