@@ -63,4 +63,23 @@ the public number goes live.
 1. Seed at least one `admin_users` row (your auth user id, role `owner`).
 2. Schedule expiry with pg_cron:
    `select cron.schedule('expire','*/15 * * * *', $$ select expire_stale_reports() $$);`
-3. Confirm `supabase_realtime` includes `outage_events` (added in 0002).
+3. Schedule cluster reconciliation with pg_cron (required — the per-insert path
+   keeps counts via cheap O(1) increments; this restores exact distinct-reporter
+   counts, dominant issue type, and member-report display state):
+   `select cron.schedule('recompute','* * * * *', $$ select recompute_recent_events() $$);`
+4. Confirm `supabase_realtime` includes `outage_events` (added in 0002).
+
+## Load behaviour (mass-event readiness)
+
+- **Reads are edge-cached.** `GET /api/reports` sends `s-maxage=20,
+  stale-while-revalidate=40`, so thousands of concurrent map viewers collapse
+  into ~one origin query per 20s window instead of one heavy aggregate per
+  viewer. This is the single biggest surge lever.
+- **Writes are O(1).** `link_report_to_cluster` does an indexed existence check
+  plus a single-row update — a nationwide blackout no longer turns each report
+  into a full-cluster rescan. `recompute_recent_events` (cron, above) does the
+  authoritative reconciliation off the hot path.
+- **Not yet hardened (fine until real national scale):** per-instance rate-limit
+  counters should move to a shared store (Postgres/Redis) so the limit holds
+  across serverless instances; and if Realtime cluster streaming is enabled,
+  broadcasts should be throttled under load. See the project README roadmap.

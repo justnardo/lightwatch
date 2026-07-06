@@ -133,6 +133,13 @@ Phase 2+: appliance damage claim-packet generator, area follow + WhatsApp alerts
 analytics, reporter reputation, PWA, multi-island moderators. See the
 [foundation document](docs/foundation/LightWatch_Project_Foundation.md) for the full roadmap.
 
+**Scale hardening (done):** the public read endpoint is edge-cached and cluster
+attachment is O(1) with an off-hot-path reconciler — see
+[`supabase/migrations/README.md`](supabase/migrations/README.md#load-behaviour-mass-event-readiness).
+**Deferred until real national scale:** move rate-limit counters to a shared
+store (they're per-serverless-instance today), and throttle Supabase Realtime
+broadcasts if live cluster streaming is enabled.
+
 ---
 
 **Built by First Glance Bahamas** ❤️ Built for The Bahamas.

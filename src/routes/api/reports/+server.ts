@@ -6,7 +6,7 @@ import { validateReportInput } from '$lib/server/validate';
 import type { RequestHandler } from './$types';
 
 /** Public map/dashboard data: rounded reports + clusters + area rollups. */
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async ({ setHeaders }) => {
 	const provider = await getProvider();
 	await provider.runMaintenance();
 	const [reports, events, areaStats, notices] = await Promise.all([
@@ -15,6 +15,16 @@ export const GET: RequestHandler = async () => {
 		provider.getAreaStats(),
 		provider.listActiveNotices()
 	]);
+	// This payload is identical for every visitor (public, rounded, no PII), so
+	// let the CDN/edge cache it. During a mass event — thousands of viewers each
+	// polling every 30s — this collapses the load into ~one origin query per
+	// window instead of one heavy aggregate query per viewer. s-maxage targets
+	// shared caches only (the browser keeps its own 30s poll); stale-while-
+	// revalidate lets the edge serve a slightly-stale copy while it refreshes.
+	// No effect locally/in-demo (no CDN), so the demo stays instant.
+	setHeaders({
+		'cache-control': 'public, s-maxage=20, stale-while-revalidate=40'
+	});
 	return json({ ok: true, mode: provider.mode, reports, events, areaStats, notices });
 };
 

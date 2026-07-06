@@ -77,19 +77,45 @@ $$;
 
 
 -- ----------------------------------------------------------------------------
+-- Indexes that keep cluster attachment O(1) at scale. The "is this reporter
+-- already in this cluster?" existence check below probes one of these directly
+-- instead of scanning every member row — which is what stops a mass event
+-- (nationwide blackout) from turning each insert into an O(n) scan of an
+-- ever-growing cluster.
+-- ----------------------------------------------------------------------------
+create index if not exists idx_reports_event_session
+  on reports (outage_event_id, session_id) where is_hidden = false;
+create index if not exists idx_reports_event_reporter
+  on reports (outage_event_id, reporter_id) where is_hidden = false;
+-- Makes the deferred member-status flip in recompute cheap to locate.
+create index if not exists idx_reports_event_status
+  on reports (outage_event_id, status) where is_hidden = false;
+
+
+-- ----------------------------------------------------------------------------
 -- Attach a freshly-inserted report to a cluster (creating one if needed).
 -- Streetlight and power_loss families cluster independently. Appliance-damage
 -- reports are routed to corroboration instead (see link_damage_to_event).
 -- Call this once, right after inserting the report.
+--
+-- SCALE NOTE: this used to call recompute_outage_event() on every insert, which
+-- re-scans the whole cluster each time — O(n) per write, O(n^2) for a hot
+-- cluster during a mass event. It now does an O(1) INCREMENTAL bump instead:
+-- a single indexed existence check ("is this reporter new to the cluster?")
+-- plus one single-row UPDATE. The authoritative full recompute (exact distinct
+-- count, dominant type, member-status flip) is reconciled seconds later by
+-- recompute_recent_events() on a pg_cron schedule, so any drift self-heals.
 -- ----------------------------------------------------------------------------
 create or replace function link_report_to_cluster(p_report_id uuid)
 returns uuid
 language plpgsql
 as $$
 declare
-  r              reports%rowtype;
-  v_event_id     uuid;
-  v_window       interval := interval '3 hours';
+  r               reports%rowtype;
+  v_event_id      uuid;
+  v_window        interval := interval '3 hours';
+  v_is_new        boolean;
+  v_verify_thresh integer := 3;
 begin
   select * into r from reports where id = p_report_id;
   if not found then
@@ -122,7 +148,41 @@ begin
   end if;
 
   update reports set outage_event_id = v_event_id where id = p_report_id;
-  perform recompute_outage_event(v_event_id);
+
+  -- Is this a reporter the cluster hasn't seen? Indexed probe, not a full scan.
+  -- Mirrors recompute's identity rule: reporter_id first, else session_id, else
+  -- the report itself (an identity-less report is always distinct).
+  if r.reporter_id is not null then
+    v_is_new := not exists (
+      select 1 from reports
+      where outage_event_id = v_event_id and reporter_id = r.reporter_id
+        and id <> p_report_id and is_hidden = false
+    );
+  elsif r.session_id is not null then
+    v_is_new := not exists (
+      select 1 from reports
+      where outage_event_id = v_event_id and session_id = r.session_id
+        and id <> p_report_id and is_hidden = false
+    );
+  else
+    v_is_new := true;
+  end if;
+
+  -- Single-row incremental update. Promotion to 'active' happens the moment the
+  -- distinct-reporter bar is crossed, so verification is still real-time.
+  update outage_events e
+  set report_count          = report_count + 1,
+      unique_reporter_count = unique_reporter_count + (case when v_is_new then 1 else 0 end),
+      first_reported_at     = least(coalesce(first_reported_at, r.created_at), r.created_at),
+      last_reported_at      = greatest(coalesce(last_reported_at, r.created_at), r.created_at),
+      dominant_issue_type   = coalesce(dominant_issue_type, r.issue_type),
+      status = case
+                 when e.status in ('resolved','expired') then e.status
+                 when (unique_reporter_count + (case when v_is_new then 1 else 0 end))
+                        >= v_verify_thresh then 'active'
+                 else 'monitoring'
+               end
+  where e.id = v_event_id;
 
   return v_event_id;
 end;
@@ -215,5 +275,34 @@ begin
   set status = 'expired'
   where status = 'resolved'
     and coalesce(resolved_at, updated_at) < (now() - interval '6 hours');
+end;
+$$;
+
+
+-- ----------------------------------------------------------------------------
+-- Batched reconciler. link_report_to_cluster keeps live counts via cheap O(1)
+-- increments; this restores the authoritative values (exact distinct-reporter
+-- count, dominant issue type, and the member-report 'multiple_reports' display
+-- flip) for every recently-active cluster. Amortized: a few hundred clusters
+-- once a minute, not a full rescan on every single insert.
+--
+-- Schedule alongside expiry (pg_cron), e.g. every minute:
+--   select cron.schedule('recompute','* * * * *',
+--                         $$ select recompute_recent_events() $$);
+-- ----------------------------------------------------------------------------
+create or replace function recompute_recent_events()
+returns void
+language plpgsql
+as $$
+declare
+  e record;
+begin
+  for e in
+    select id from outage_events
+    where status in ('active','monitoring','possibly_restored')
+      and coalesce(last_reported_at, created_at) >= (now() - interval '6 hours')
+  loop
+    perform recompute_outage_event(e.id);
+  end loop;
 end;
 $$;
