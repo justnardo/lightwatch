@@ -13,7 +13,10 @@
       "Bash(cp docs/foundation/LightWatch-INIT-SCHEMA.sql supabase/migrations/0001_init_schema.sql)",
       "Bash(cp docs/foundation/LightWatch-SQL.sql supabase/migrations/0002_rls.sql)",
       "Bash(\"cp\" \"docs/foundation/LightWatch-SQL\\(Clustering\\).sql\" supabase/migrations/0003_clustering.sql)",
-      "Bash(cp docs/foundation/MIGRATIONS-README.md supabase/migrations/README.md)"
+      "Bash(cp docs/foundation/MIGRATIONS-README.md supabase/migrations/README.md)",
+      "Bash(npm rm *)",
+      "Bash(sed -i \"s/@sveltejs\\\\/adapter-vercel/@sveltejs\\\\/adapter-auto/\" svelte.config.js)",
+      "Bash(rm -rf .vercel)"
     ]
   }
 }
