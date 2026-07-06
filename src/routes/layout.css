@@ -1,0 +1,69 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/forms';
+
+@theme {
+	--color-navy-50: #eef1fa;
+	--color-navy-100: #d7ddf2;
+	--color-navy-200: #aebbe4;
+	--color-navy-300: #8194d3;
+	--color-navy-400: #5670c0;
+	--color-navy-500: #3550a3;
+	--color-navy-600: #263d87;
+	--color-navy-700: #1b2a6b; /* brand navy */
+	--color-navy-800: #142051;
+	--color-navy-900: #0d1636;
+
+	--color-gold-50: #fef8e8;
+	--color-gold-100: #fdecc0;
+	--color-gold-200: #fbd985;
+	--color-gold-300: #f8c34a;
+	--color-gold-400: #f5a800; /* brand gold */
+	--color-gold-500: #d99400;
+	--color-gold-600: #b57a00;
+	--color-gold-700: #8f6000;
+
+	--color-sky-bright: #29abe2; /* brand sky */
+
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html {
+	scroll-behavior: smooth;
+}
+
+body {
+	@apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Pulsing verified-cluster marker (used by Leaflet divIcons) */
+@keyframes lw-pulse {
+	0% {
+		box-shadow: 0 0 0 0 rgba(245, 168, 0, 0.55);
+	}
+	70% {
+		box-shadow: 0 0 0 18px rgba(245, 168, 0, 0);
+	}
+	100% {
+		box-shadow: 0 0 0 0 rgba(245, 168, 0, 0);
+	}
+}
+
+.lw-pulse {
+	animation: lw-pulse 2s infinite;
+}
+
+@keyframes lw-pulse-sky {
+	0% {
+		box-shadow: 0 0 0 0 rgba(41, 171, 226, 0.55);
+	}
+	70% {
+		box-shadow: 0 0 0 14px rgba(41, 171, 226, 0);
+	}
+	100% {
+		box-shadow: 0 0 0 0 rgba(41, 171, 226, 0);
+	}
+}
+
+.lw-pulse-sky {
+	animation: lw-pulse-sky 2s infinite;
+}
