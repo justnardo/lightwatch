@@ -73,45 +73,12 @@
 	<div class="relative h-[52dvh] min-h-[320px] lg:order-2 lg:h-auto lg:flex-1">
 		<Map {reports} {events} {filter} />
 
-		<!-- Floating stat pills over the map -->
-		<div class="pointer-events-none absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 gap-2">
-			<div class="rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur">
-				<span class="text-sm font-black text-gold-300 tabular-nums">{verifiedCount}</span>
-				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">verified</span>
-			</div>
-			<div class="rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur">
-				<span class="text-sm font-black text-white tabular-nums">{last24h}</span>
-				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">24h reports</span>
-			</div>
-			<div class="hidden rounded-full bg-navy-900/85 px-3.5 py-1.5 text-center shadow-lg backdrop-blur sm:block">
-				<span class="text-sm font-black text-sky-300 tabular-nums">{areasAffected}</span>
-				<span class="ml-1 text-[10px] font-bold tracking-wide text-navy-100 uppercase">areas</span>
-			</div>
-		</div>
-
-		<!-- Filter chips over the map (leave room for the mobile Report button) -->
-		<div
-			class="absolute bottom-4 left-3 z-[1000] flex max-w-[calc(100%-8.5rem)] gap-1.5 overflow-x-auto pb-0.5 lg:left-1/2 lg:max-w-none lg:-translate-x-1/2 lg:overflow-visible"
-		>
-			{#each filters as f (f.key)}
-				<button
-					class="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-lg backdrop-blur transition-colors {filter ===
-					f.key
-						? 'bg-navy-800 text-white'
-						: 'bg-white/90 text-slate-700 hover:bg-white'}"
-					onclick={() => (filter = f.key)}
-				>
-					{f.label}
-				</button>
-			{/each}
-		</div>
-
-		<!-- Floating report button (mobile only) -->
+		<!-- Floating report button (mobile only) — the map stays clean -->
 		<a
 			href="/report"
 			class="absolute right-3 bottom-4 z-[1000] flex items-center gap-1.5 rounded-full bg-gold-400 px-4 py-2.5 text-sm font-extrabold text-navy-900 shadow-xl transition-transform active:scale-95 lg:hidden"
 		>
-			⚡ Report
+			<span class="lw-bolt" aria-hidden="true">⚡</span> Report
 		</a>
 	</div>
 
@@ -141,6 +108,18 @@
 					<div class="text-xl font-black text-sky-300 tabular-nums">{areasAffected}</div>
 					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Areas</div>
 				</div>
+			</div>
+			<div class="mt-3 flex gap-1.5">
+				{#each filters as f (f.key)}
+					<button
+						class="rounded-full px-3 py-1 text-xs font-bold transition-colors {filter === f.key
+							? 'bg-gold-400 text-navy-900'
+							: 'bg-white/10 text-navy-100 ring-1 ring-white/10 hover:bg-white/20'}"
+						onclick={() => (filter = f.key)}
+					>
+						{f.label}
+					</button>
+				{/each}
 			</div>
 		</div>
 
@@ -232,7 +211,7 @@
 				href="/report"
 				class="block rounded-xl bg-gold-400 px-4 py-3 text-center text-sm font-extrabold text-navy-900 shadow-sm transition-colors hover:bg-gold-300"
 			>
-				⚡ Report an issue — 30 seconds
+				<span class="lw-bolt" aria-hidden="true">⚡</span> Report an issue — 30 seconds
 			</a>
 		</div>
 	</aside>

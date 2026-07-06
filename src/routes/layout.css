@@ -67,3 +67,20 @@ body {
 .lw-pulse-sky {
 	animation: lw-pulse-sky 2s infinite;
 }
+
+/* Softly glowing lightning bolt on Report buttons */
+@keyframes lw-bolt-glow {
+	0%,
+	100% {
+		filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
+	}
+	50% {
+		filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.95))
+			drop-shadow(0 0 10px rgba(245, 168, 0, 0.9));
+	}
+}
+
+.lw-bolt {
+	display: inline-block;
+	animation: lw-bolt-glow 2.4s ease-in-out infinite;
+}
