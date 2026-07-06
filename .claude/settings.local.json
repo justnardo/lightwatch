@@ -8,7 +8,12 @@
       "Bash(npx --yes sv create . --template minimal --types ts --add \"tailwindcss=plugins:forms\" \"vitest=usages:unit\" \"sveltekit-adapter=adapter:vercel\" --no-dir-check --no-download-check --install npm)",
       "Bash(npm i *)",
       "Bash(npx vitest *)",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Bash(mkdir -p supabase/migrations)",
+      "Bash(cp docs/foundation/LightWatch-INIT-SCHEMA.sql supabase/migrations/0001_init_schema.sql)",
+      "Bash(cp docs/foundation/LightWatch-SQL.sql supabase/migrations/0002_rls.sql)",
+      "Bash(\"cp\" \"docs/foundation/LightWatch-SQL\\(Clustering\\).sql\" supabase/migrations/0003_clustering.sql)",
+      "Bash(cp docs/foundation/MIGRATIONS-README.md supabase/migrations/README.md)"
     ]
   }
 }
