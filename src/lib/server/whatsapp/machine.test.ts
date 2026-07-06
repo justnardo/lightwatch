@@ -1,0 +1,95 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DemoProvider } from '../data/demo';
+import { handleInbound } from './machine';
+
+const PHONE = '12425551234';
+
+async function walk(provider: DemoProvider, messages: string[]): Promise<string[]> {
+	const replies: string[] = [];
+	for (const message of messages) {
+		const reply = await handleInbound(provider, PHONE, message);
+		replies.push(reply.text);
+	}
+	return replies;
+}
+
+describe('WhatsApp state machine', () => {
+	let provider: DemoProvider;
+
+	beforeEach(() => {
+		provider = new DemoProvider();
+	});
+
+	it('walks the full happy path and files a report', async () => {
+		const replies = await walk(provider, [
+			'Power out',
+			'1', // island: New Providence
+			'Pinewood Gardens',
+			'1', // issue: power outage
+			'1', // still out: yes
+			'skip' // no note
+		]);
+
+		expect(replies[0]).toContain('island');
+		expect(replies.at(-1)).toMatch(/added to LightWatch/i);
+
+		const admin = await provider.listAdminReports();
+		const waReport = admin.find((r) => r.sessionId === `wa:${PHONE}`);
+		expect(waReport).toBeDefined();
+		expect(waReport!.source).toBe('whatsapp');
+		expect(waReport!.issueType).toBe('power_outage');
+		expect(waReport!.island).toBe('New Providence');
+		expect(waReport!.area).toBe('Pinewood Gardens');
+	});
+
+	it('accepts island names typed as text', async () => {
+		await walk(provider, ['hello', 'Grand Bahama', 'Freeport', '4', 'skip']);
+		const admin = await provider.listAdminReports();
+		const waReport = admin.find((r) => r.sessionId === `wa:${PHONE}`);
+		expect(waReport?.island).toBe('Grand Bahama');
+		expect(waReport?.issueType).toBe('broken_streetlight');
+	});
+
+	it('re-prompts on invalid menu input without losing progress', async () => {
+		const replies = await walk(provider, ['start', '1', 'Carmichael', '99']);
+		expect(replies.at(-1)).toMatch(/reply with a number|choose one of/i);
+		// Still mid-flow: a valid answer continues from the same step.
+		const next = await handleInbound(provider, PHONE, '2');
+		expect(next.text).toMatch(/still off|restored/i);
+	});
+
+	it('cancel resets the conversation', async () => {
+		await walk(provider, ['start', '1', 'Carmichael']);
+		const reply = await handleInbound(provider, PHONE, 'cancel');
+		expect(reply.text).toMatch(/cancelled/i);
+		const session = await provider.getWhatsAppSession(PHONE);
+		expect(session).toBeNull();
+	});
+
+	it('notes appliance damage guidance and includes cluster hint after verification', async () => {
+		// three unique reporters make Winton a verified cluster
+		for (const who of ['a', 'b', 'c']) {
+			await provider.createReport({
+				sessionId: who,
+				source: 'web',
+				issueType: 'power_outage',
+				island: 'New Providence',
+				area: 'Winton'
+			});
+		}
+		const replies = await walk(provider, [
+			'hi',
+			'1',
+			'Winton',
+			'1',
+			'1',
+			'skip'
+		]);
+		expect(replies.at(-1)).toMatch(/verified/i);
+	});
+
+	it('streetlight reports skip the "still off" question', async () => {
+		const replies = await walk(provider, ['hi', '1', 'Fox Hill', '4']);
+		expect(replies.at(-1)).toMatch(/photo or note|skip/i);
+	});
+});
