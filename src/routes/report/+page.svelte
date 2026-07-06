@@ -195,9 +195,11 @@
 
 		<!-- Issue type -->
 		<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">What's happening?</h2>
-		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+		<div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Issue type">
 			{#each issueEntries as [key, meta] (key)}
 				<button
+					aria-pressed={issueType === key}
+					aria-label={meta.label}
 					class="rounded-xl border-2 px-3 py-3 text-left transition-all {issueType === key
 						? 'border-gold-400 bg-gold-50 shadow-sm'
 						: 'border-slate-200 bg-white hover:border-navy-200'}"
@@ -274,8 +276,9 @@
 		<!-- Status -->
 		{#if issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'}
 			<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">Is the power still out?</h2>
-			<div class="flex gap-2">
+			<div class="flex gap-2" role="group" aria-label="Is the power still out?">
 				<button
+					aria-pressed={stillOut}
 					class="flex-1 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all {stillOut
 						? 'border-gold-400 bg-gold-50 text-navy-900'
 						: 'border-slate-200 bg-white text-slate-500'}"
@@ -284,6 +287,7 @@
 					Yes, still out
 				</button>
 				<button
+					aria-pressed={!stillOut}
 					class="flex-1 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all {!stillOut
 						? 'border-gold-400 bg-gold-50 text-navy-900'
 						: 'border-slate-200 bg-white text-slate-500'}"

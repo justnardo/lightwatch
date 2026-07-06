@@ -134,9 +134,10 @@
 					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Areas</div>
 				</div>
 			</div>
-			<div class="mt-3 flex gap-1.5">
+			<div class="mt-3 flex gap-1.5" role="group" aria-label="Filter map by issue type">
 				{#each filters as f (f.key)}
 					<button
+						aria-pressed={filter === f.key}
 						class="rounded-full px-3 py-1 text-xs font-bold transition-colors {filter === f.key
 							? 'bg-gold-400 text-navy-900'
 							: 'bg-white/10 text-navy-100 ring-1 ring-white/10 hover:bg-white/20'}"

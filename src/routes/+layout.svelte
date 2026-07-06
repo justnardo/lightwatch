@@ -25,7 +25,9 @@
 	const shareTitle = 'LightWatch242 — Live outage map for The Bahamas';
 	const shareDesc =
 		'Community-powered power outage and streetlight reporting for The Bahamas. Report via WhatsApp or the web and see verified outage clusters on a live map.';
-	const shareImg = $derived(`${data.origin}/logo.png`);
+	// Purpose-built 1200×630 JPG (WhatsApp/Facebook render this reliably; webp is
+	// flaky for link previews).
+	const shareImg = $derived(`${data.origin}/share-card.jpg`);
 </script>
 
 <svelte:head>
@@ -35,11 +37,21 @@
 	<meta property="og:description" content={shareDesc} />
 	<meta property="og:url" content={page.url.href} />
 	<meta property="og:image" content={shareImg} />
-	<meta name="twitter:card" content="summary" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta property="og:image:alt" content="A family in Nassau checking their phone by lantern light during a power outage" />
+	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={shareTitle} />
 	<meta name="twitter:description" content={shareDesc} />
 	<meta name="twitter:image" content={shareImg} />
 </svelte:head>
+
+<a
+	href="#main"
+	class="sr-only focus:absolute focus:top-3 focus:left-3 focus:z-[2000] focus:not-sr-only focus:rounded-lg focus:bg-navy-800 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+>
+	Skip to main content
+</a>
 
 <div class="flex min-h-dvh flex-col">
 	{#if data.demoInProd}
@@ -63,6 +75,7 @@
 				{#each links as link (link.href)}
 					<a
 						href={link.href}
+						aria-current={page.url.pathname === link.href ? 'page' : undefined}
 						class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors {page.url
 							.pathname === link.href
 							? 'bg-navy-50 text-navy-700'
@@ -120,7 +133,7 @@
 		{/if}
 	</header>
 
-	<main class="flex-1">
+	<main id="main" class="flex-1">
 		{@render children()}
 	</main>
 
