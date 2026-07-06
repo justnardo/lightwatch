@@ -1,0 +1,104 @@
+/**
+ * Core domain types for LightWatch.bs.
+ *
+ * Mirrors the Supabase schema in supabase/migrations/0001_init_schema.sql.
+ * `Report` is the full server-side record (exact coordinates, session id).
+ * `PublicReport` is the only report shape that ever reaches a client:
+ * coordinates rounded to ~110 m, no session/PII fields.
+ */
+
+export type IssueType =
+	| 'power_outage'
+	| 'flickering_power'
+	| 'low_voltage'
+	| 'broken_streetlight'
+	| 'grid_issue'
+	| 'appliance_damage';
+
+export type IssueFamily = 'power_loss' | 'streetlight' | 'appliance_damage';
+
+export type ReportStatus = 'reported' | 'possibly_restored' | 'resolved' | 'expired';
+
+export type EventStatus = 'active' | 'monitoring' | 'possibly_restored' | 'resolved' | 'expired';
+
+export type ReportSource = 'web' | 'whatsapp' | 'admin' | 'api';
+
+export interface Report {
+	id: string;
+	sessionId: string;
+	source: ReportSource;
+	issueType: IssueType;
+	issueFamily: IssueFamily;
+	outageEventId: string | null;
+	island: string;
+	area: string;
+	latitude: number | null;
+	longitude: number | null;
+	description: string | null;
+	status: ReportStatus;
+	photoUrls: string[];
+	createdAt: string;
+	updatedAt: string;
+	expiresAt: string;
+	isFlagged: boolean;
+	isHidden: boolean;
+}
+
+export interface PublicReport {
+	id: string;
+	issueType: IssueType;
+	issueFamily: IssueFamily;
+	outageEventId: string | null;
+	island: string;
+	area: string;
+	latitude: number | null;
+	longitude: number | null;
+	description: string | null;
+	status: ReportStatus;
+	createdAt: string;
+}
+
+export interface OutageEvent {
+	id: string;
+	island: string;
+	area: string;
+	centerLatitude: number | null;
+	centerLongitude: number | null;
+	issueFamily: Exclude<IssueFamily, 'appliance_damage'>;
+	dominantIssueType: IssueType | null;
+	status: EventStatus;
+	reportCount: number;
+	uniqueReporterCount: number;
+	firstReportedAt: string | null;
+	lastReportedAt: string | null;
+	resolvedAt: string | null;
+}
+
+export interface AreaStat {
+	island: string;
+	area: string;
+	totalReports: number;
+	activeReports: number;
+	resolvedReports: number;
+	applianceDamageReports: number;
+	lastReportedAt: string | null;
+}
+
+export interface WhatsAppSession {
+	phoneNumber: string;
+	currentStep: string;
+	draftReport: Record<string, unknown>;
+	lastMessageAt: string;
+}
+
+export interface NewReportInput {
+	sessionId: string;
+	source: ReportSource;
+	issueType: IssueType;
+	island: string;
+	area: string;
+	latitude?: number | null;
+	longitude?: number | null;
+	description?: string | null;
+	photoUrls?: string[];
+}
