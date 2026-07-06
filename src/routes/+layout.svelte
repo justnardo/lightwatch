@@ -19,7 +19,27 @@
 	];
 
 	let menuOpen = $state(false);
+
+	// Social share defaults. Pages set their own <title>; these OG/Twitter tags
+	// give every shared link a proper preview card (title, description, logo).
+	const shareTitle = 'LightWatch242 — Live outage map for The Bahamas';
+	const shareDesc =
+		'Community-powered power outage and streetlight reporting for The Bahamas. Report via WhatsApp or the web and see verified outage clusters on a live map.';
+	const shareImg = $derived(`${data.origin}/logo.png`);
 </script>
+
+<svelte:head>
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="LightWatch242" />
+	<meta property="og:title" content={shareTitle} />
+	<meta property="og:description" content={shareDesc} />
+	<meta property="og:url" content={page.url.href} />
+	<meta property="og:image" content={shareImg} />
+	<meta name="twitter:card" content="summary" />
+	<meta name="twitter:title" content={shareTitle} />
+	<meta name="twitter:description" content={shareDesc} />
+	<meta name="twitter:image" content={shareImg} />
+</svelte:head>
 
 <div class="flex min-h-dvh flex-col">
 	{#if data.demoInProd}
