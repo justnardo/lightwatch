@@ -51,7 +51,13 @@ npm run check     # type checking
 npm run build     # production build (Vercel adapter)
 ```
 
-## Going live with Supabase
+## Going live
+
+**Full step-by-step launch guide: [`docs/LAUNCH.md`](docs/LAUNCH.md)** — Supabase
+setup, migrations, cron jobs, Vercel deploy, domain, WhatsApp, and a pre-flight
+checklist. Quick version below.
+
+### With Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Apply the migrations in order (SQL editor or `supabase db push`):

@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { checkPasscode, grantAdmin, isAdmin, revokeAdmin } from '$lib/server/adminAuth';
+import { attemptLogin, grantAdmin, isAdmin, revokeAdmin } from '$lib/server/adminAuth';
 import { getProvider } from '$lib/server/data/provider';
 import type { EventStatus, ReportStatus } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
@@ -34,10 +34,22 @@ function requireId(data: FormData): string | null {
 }
 
 export const actions: Actions = {
-	login: async ({ request, cookies }) => {
+	login: async ({ request, cookies, getClientAddress }) => {
 		const data = await request.formData();
 		const passcode = data.get('passcode');
-		if (typeof passcode !== 'string' || !checkPasscode(passcode)) {
+		const ip = getClientAddress();
+		const outcome = attemptLogin(ip, typeof passcode === 'string' ? passcode : '');
+		if (outcome === 'locked') {
+			return fail(429, {
+				message: 'Too many attempts. Please wait 15 minutes and try again.'
+			});
+		}
+		if (outcome === 'not_configured') {
+			return fail(403, {
+				message: 'Admin passcode is not configured for production. Set ADMIN_PASSCODE.'
+			});
+		}
+		if (outcome !== 'ok') {
 			return fail(401, { message: 'Incorrect passcode.' });
 		}
 		grantAdmin(cookies);

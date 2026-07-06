@@ -28,7 +28,9 @@
 		"vitest": "^4.1.8"
 	},
 	"dependencies": {
+		"@sentry/sveltekit": "^10.63.0",
 		"@supabase/supabase-js": "^2.110.0",
+		"@vercel/analytics": "^2.0.1",
 		"leaflet": "^1.9.4"
 	}
 }

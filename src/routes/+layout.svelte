@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { page } from '$app/state';
+	import { injectAnalytics } from '@vercel/analytics/sveltekit';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
 	import './layout.css';
 
-	let { children } = $props();
+	let { children, data } = $props();
+
+	// Vercel Web Analytics — no-op unless deployed on Vercel.
+	if (browser) injectAnalytics();
 
 	const links = [
 		{ href: '/', label: 'Live Map' },
@@ -17,6 +22,12 @@
 </script>
 
 <div class="flex min-h-dvh flex-col">
+	{#if data.demoInProd}
+		<p class="bg-red-600 px-4 py-1.5 text-center text-xs font-bold text-white">
+			⚠️ Configuration warning: running on demo/sample data — Supabase is not connected. Set the
+			Supabase environment variables to serve real reports.
+		</p>
+	{/if}
 	<DisclaimerBanner />
 
 	<header class="sticky top-0 z-[1001] border-b border-navy-100 bg-white/95 backdrop-blur">

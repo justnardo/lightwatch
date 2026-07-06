@@ -27,6 +27,9 @@
 		reports.filter((r) => Date.now() - new Date(r.createdAt).getTime() < 24 * 3600_000).length
 	);
 	const areasAffected = $derived(new Set(activeEvents.map((e) => `${e.island}|${e.area}`)).size);
+	// Fresh launch / all-quiet: nothing on the map yet. Show an inviting state so
+	// an empty map reads as "all clear", not "broken".
+	const isEmpty = $derived(reports.length === 0 && events.length === 0);
 
 	// Keep the map live: refetch every 30 s.
 	$effect(() => {
@@ -72,6 +75,28 @@
 	<!-- Map: first on every screen size -->
 	<div class="relative h-[52dvh] min-h-[320px] lg:order-2 lg:h-auto lg:flex-1">
 		<Map {reports} {events} {filter} />
+
+		{#if isEmpty}
+			<!-- Cold-start / all-clear overlay -->
+			<div class="pointer-events-none absolute inset-0 z-[900] flex items-center justify-center p-4">
+				<div class="pointer-events-auto max-w-xs rounded-2xl bg-white/95 p-5 text-center shadow-xl ring-1 ring-slate-200 backdrop-blur">
+					<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-2xl">
+						✅
+					</div>
+					<h2 class="mt-2.5 text-base font-extrabold text-navy-800">All clear right now</h2>
+					<p class="mt-1 text-xs leading-relaxed text-slate-500">
+						No outages or streetlight issues reported across The Bahamas. If your power or a
+						streetlight is out, be the first to put it on the map.
+					</p>
+					<a
+						href="/report"
+						class="mt-3 inline-block rounded-xl bg-gold-400 px-4 py-2 text-sm font-extrabold text-navy-900 hover:bg-gold-300"
+					>
+						<span class="lw-bolt" aria-hidden="true">⚡</span> Report an issue
+					</a>
+				</div>
+			</div>
+		{/if}
 
 		<!-- Floating report button (mobile only) — the map stays clean -->
 		<a
