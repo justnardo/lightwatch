@@ -4,6 +4,7 @@
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
+	import type { Report } from '$lib/types';
 
 	let { data, form } = $props();
 
@@ -69,7 +70,7 @@
 			</div>
 		</div>
 
-		<div class="mt-4 flex gap-1.5">
+		<div class="mt-4 flex flex-wrap gap-1.5">
 			<button
 				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'queue'
 					? 'bg-navy-700 text-white'
@@ -111,7 +112,78 @@
 		</div>
 
 		{#if tab === 'queue'}
-			<div class="mt-4 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+			{#snippet reportActions(report: Report)}
+				{#if report.status === 'reported'}
+					<form method="POST" action="?/reportStatus" use:enhance>
+						<input type="hidden" name="id" value={report.id} />
+						<input type="hidden" name="status" value="resolved" />
+						<button class="rounded-lg bg-green-50 px-2.5 py-1.5 text-[11px] font-bold text-green-700 ring-1 ring-green-200 hover:bg-green-100">
+							Resolve
+						</button>
+					</form>
+				{/if}
+				<form method="POST" action="?/flag" use:enhance>
+					<input type="hidden" name="id" value={report.id} />
+					<input type="hidden" name="flagged" value={report.isFlagged ? 'false' : 'true'} />
+					<button class="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
+						{report.isFlagged ? 'Unflag' : 'Flag'}
+					</button>
+				</form>
+				<form method="POST" action="?/hide" use:enhance>
+					<input type="hidden" name="id" value={report.id} />
+					<input type="hidden" name="hidden" value={report.isHidden ? 'false' : 'true'} />
+					<button class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
+						{report.isHidden ? 'Unhide' : 'Hide'}
+					</button>
+				</form>
+			{/snippet}
+
+			{#if data.reports.length === 0}
+				<p class="mt-8 text-center text-sm text-slate-400">No reports yet.</p>
+			{/if}
+
+			<!-- Mobile: card list -->
+			<div class="mt-4 space-y-3 md:hidden">
+				{#each data.reports as report (report.id)}
+					{@const meta = REPORT_STATUS_META[report.status]}
+					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 {report.isHidden ? 'opacity-40' : ''} {report.isFlagged && !report.isHidden ? 'bg-red-50/50' : ''}">
+						<div class="flex items-start justify-between gap-2">
+							<div class="flex min-w-0 flex-wrap items-center gap-1.5 font-bold text-navy-800">
+								<IssueIcon type={report.issueType} class="text-navy-500" />
+								{ISSUE_TYPES[report.issueType].label}
+								{#if report.isFlagged}
+									<span class="rounded bg-red-100 px-1.5 py-px text-[10px] font-bold text-red-600">FLAGGED</span>
+								{/if}
+								{#if report.isHidden}
+									<span class="rounded bg-slate-200 px-1.5 py-px text-[10px] font-bold text-slate-500">HIDDEN</span>
+								{/if}
+							</div>
+							<span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style="background:{meta.color}">
+								{meta.label}
+							</span>
+						</div>
+						{#if report.description}
+							<p class="mt-1.5 line-clamp-3 text-xs text-slate-500 italic">“{report.description}”</p>
+						{/if}
+						<div class="mt-1.5 text-xs text-slate-500">
+							<span class="font-semibold text-slate-700">{report.area}</span>, {report.island}
+							{#if report.latitude !== null}
+								· {report.latitude?.toFixed(4)}, {report.longitude?.toFixed(4)}
+							{/if}
+						</div>
+						<div class="mt-0.5 text-[11px] text-slate-400">
+							{timeAgo(report.createdAt)} ·
+							<span class="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-500">{report.source}</span>
+						</div>
+						<div class="mt-3 flex flex-wrap gap-1.5">
+							{@render reportActions(report)}
+						</div>
+					</div>
+				{/each}
+			</div>
+
+			<!-- Desktop: table -->
+			<div class="mt-4 hidden overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100 md:block">
 				<table class="w-full min-w-[760px] text-sm">
 					<thead class="bg-slate-50 text-left text-[11px] font-bold tracking-wider text-slate-400 uppercase">
 						<tr>
@@ -165,29 +237,7 @@
 								</td>
 								<td class="px-4 py-2.5">
 									<div class="flex justify-end gap-1">
-										{#if report.status === 'reported'}
-											<form method="POST" action="?/reportStatus" use:enhance>
-												<input type="hidden" name="id" value={report.id} />
-												<input type="hidden" name="status" value="resolved" />
-												<button class="rounded-lg bg-green-50 px-2 py-1 text-[11px] font-bold text-green-700 ring-1 ring-green-200 hover:bg-green-100">
-													Resolve
-												</button>
-											</form>
-										{/if}
-										<form method="POST" action="?/flag" use:enhance>
-											<input type="hidden" name="id" value={report.id} />
-											<input type="hidden" name="flagged" value={report.isFlagged ? 'false' : 'true'} />
-											<button class="rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">
-												{report.isFlagged ? 'Unflag' : 'Flag'}
-											</button>
-										</form>
-										<form method="POST" action="?/hide" use:enhance>
-											<input type="hidden" name="id" value={report.id} />
-											<input type="hidden" name="hidden" value={report.isHidden ? 'false' : 'true'} />
-											<button class="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
-												{report.isHidden ? 'Unhide' : 'Hide'}
-											</button>
-										</form>
+										{@render reportActions(report)}
 									</div>
 								</td>
 							</tr>
