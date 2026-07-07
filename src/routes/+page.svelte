@@ -31,25 +31,86 @@
 	// an empty map reads as "all clear", not "broken".
 	const isEmpty = $derived(reports.length === 0 && events.length === 0);
 
+	// Freshness signal: when the data last arrived, against a slow-ticking clock.
+	let lastUpdated = $state(Date.now());
+	let now = $state(Date.now());
+	const updatedAgo = $derived.by(() => {
+		const s = Math.max(0, Math.round((now - lastUpdated) / 1000));
+		return s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`;
+	});
+
+	async function refresh() {
+		try {
+			const res = await fetch('/api/reports');
+			if (!res.ok) return;
+			const body = await res.json();
+			if (body.ok) {
+				reports = body.reports;
+				events = body.events;
+				notices = body.notices ?? [];
+				lastUpdated = Date.now();
+			}
+		} catch {
+			// offline — keep showing the last data we had
+		}
+	}
+
 	// Keep the map live: refetch every 30 s.
 	$effect(() => {
 		if (!browser) return;
-		const interval = setInterval(async () => {
-			try {
-				const res = await fetch('/api/reports');
-				if (!res.ok) return;
-				const body = await res.json();
-				if (body.ok) {
-					reports = body.reports;
-					events = body.events;
-					notices = body.notices ?? [];
-				}
-			} catch {
-				// offline — keep showing the last data we had
-			}
-		}, 30_000);
-		return () => clearInterval(interval);
+		const poll = setInterval(refresh, 30_000);
+		const tick = setInterval(() => (now = Date.now()), 5_000);
+		try {
+			confirmed = JSON.parse(localStorage.getItem('lw-confirmed') ?? '{}');
+		} catch {
+			// corrupt storage — start fresh
+		}
+		return () => {
+			clearInterval(poll);
+			clearInterval(tick);
+		};
 	});
+
+	// One-tap "me too" confirmation — the lowest-friction path to the
+	// 3-unique-reporter verification bar. Posts a minimal report that the
+	// clustering engine attaches to this event (same area + family).
+	let confirmed = $state<Record<string, boolean>>({});
+	let confirming = $state<string | null>(null);
+	let confirmError = $state<{ id: string; message: string } | null>(null);
+
+	async function confirmOutage(event: OutageEvent) {
+		if (confirming || confirmed[event.id]) return;
+		confirming = event.id;
+		confirmError = null;
+		try {
+			const res = await fetch('/api/reports', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					issueType:
+						event.dominantIssueType ??
+						(event.issueFamily === 'streetlight' ? 'broken_streetlight' : 'power_outage'),
+					island: event.island,
+					area: event.area
+				})
+			});
+			const body = await res.json();
+			if (!res.ok || !body.ok) {
+				confirmError = {
+					id: event.id,
+					message: body.error ?? 'Could not confirm — please try again.'
+				};
+				return;
+			}
+			confirmed = { ...confirmed, [event.id]: true };
+			localStorage.setItem('lw-confirmed', JSON.stringify(confirmed));
+			await refresh();
+		} catch {
+			confirmError = { id: event.id, message: 'Network error — please try again.' };
+		} finally {
+			confirming = null;
+		}
+	}
 
 	const filters = [
 		{ key: 'all', label: 'All issues' },
@@ -155,12 +216,15 @@
 				<h2 class="text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
 					Active areas
 				</h2>
-				<span class="flex items-center gap-1 text-[10px] font-bold text-emerald-600">
-					<span class="relative flex h-1.5 w-1.5">
-						<span class="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-						<span class="relative h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+				<span class="flex items-center gap-1.5 text-[10px] font-bold">
+					<span class="font-semibold text-slate-400">Updated {updatedAgo}</span>
+					<span class="flex items-center gap-1 text-emerald-600">
+						<span class="relative flex h-1.5 w-1.5">
+							<span class="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+							<span class="relative h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+						</span>
+						LIVE
 					</span>
-					LIVE
 				</span>
 			</div>
 
@@ -194,6 +258,28 @@
 								{event.island} · {event.uniqueReporterCount}
 								reporter{event.uniqueReporterCount === 1 ? '' : 's'} · {timeAgo(event.lastReportedAt)}
 							</div>
+							{#if confirmed[event.id]}
+								<div class="mt-1.5 text-[11px] font-bold text-emerald-600">
+									✓ Confirmed — thanks for helping verify this
+								</div>
+							{:else}
+								<button
+									onclick={() => confirmOutage(event)}
+									disabled={confirming === event.id}
+									class="mt-1.5 w-full rounded-lg bg-gold-100 px-2.5 py-1.5 text-[11px] font-extrabold text-navy-800 ring-1 ring-gold-300 transition-colors hover:bg-gold-200 active:scale-[0.98] disabled:opacity-50"
+								>
+									{#if confirming === event.id}
+										Confirming…
+									{:else if event.issueFamily === 'streetlight'}
+										🔦 This light is still out
+									{:else}
+										⚡ My power is out too
+									{/if}
+								</button>
+								{#if confirmError?.id === event.id}
+									<p class="mt-1 text-[11px] font-semibold text-red-600">{confirmError.message}</p>
+								{/if}
+							{/if}
 						</li>
 					{/each}
 				</ul>
