@@ -44,10 +44,12 @@
 					Sign in
 				</button>
 			</form>
-			<p class="mt-3 text-[11px] leading-relaxed text-slate-400">
-				Demo passcode: <code class="rounded bg-slate-100 px-1">lightwatch-demo</code> (override with
-				the <code class="rounded bg-slate-100 px-1">ADMIN_PASSCODE</code> environment variable).
-			</p>
+			{#if data.isDemo}
+				<p class="mt-3 text-[11px] leading-relaxed text-slate-400">
+					Demo passcode: <code class="rounded bg-slate-100 px-1">lightwatch-demo</code> (override with
+					the <code class="rounded bg-slate-100 px-1">ADMIN_PASSCODE</code> environment variable).
+				</p>
+			{/if}
 		</div>
 	{:else}
 		<div class="flex flex-wrap items-center justify-between gap-3">

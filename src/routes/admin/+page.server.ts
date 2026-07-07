@@ -1,4 +1,6 @@
 import { fail } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { env as publicEnv } from '$env/dynamic/public';
 import { attemptLogin, grantAdmin, isAdmin, revokeAdmin } from '$lib/server/adminAuth';
 import { getProvider } from '$lib/server/data/provider';
 import type { EventStatus, ReportStatus } from '$lib/types';
@@ -6,7 +8,8 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	if (!isAdmin(cookies)) {
-		return { authed: false as const };
+		const isDemo = !(publicEnv.PUBLIC_SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
+		return { authed: false as const, isDemo };
 	}
 	const provider = await getProvider();
 	await provider.runMaintenance();
