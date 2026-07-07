@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { injectAnalytics } from '@vercel/analytics/sveltekit';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
+	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import './layout.css';
 
 	let { children, data } = $props();
@@ -84,6 +85,7 @@
 						{link.label}
 					</a>
 				{/each}
+				<InstallPrompt class="ml-1" />
 				<a
 					href="/report"
 					class="ml-2 rounded-lg bg-gold-400 px-4 py-1.5 text-sm font-bold text-navy-900 shadow-sm transition-colors hover:bg-gold-300"
@@ -129,6 +131,7 @@
 				>
 					⚡ Report an Issue
 				</a>
+				<InstallPrompt class="mb-2 w-full" />
 			</div>
 		{/if}
 	</header>
