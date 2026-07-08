@@ -1,6 +1,18 @@
 <script lang="ts">
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
-	import { ISLANDS, ISSUE_TYPES, NP_AREAS, nearestIsland, roundCoord } from '$lib/constants';
+	import {
+		AREA_MISMATCH_KM,
+		AREA_SUGGEST_MAX_KM,
+		ISLANDS,
+		ISSUE_TYPES,
+		NP_AREA_COORDS,
+		NP_AREAS,
+		distanceKm,
+		knownNPArea,
+		nearestIsland,
+		nearestNPArea,
+		roundCoord
+	} from '$lib/constants';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
 	import type { IssueType, OutageEvent } from '$lib/types';
 
@@ -18,7 +30,17 @@
 	let locating = $state(false);
 	let locationMsg = $state('');
 	let error = $state('');
+	let areaWarning = $state<{ typed: string; suggested: string } | null>(null);
 	let resultEvent = $state<OutageEvent | null>(null);
+
+	// The mismatch warning is only meaningful for the island/coords it was
+	// computed against — changing either (or editing the area, via oninput)
+	// dismisses it rather than leaving a stale banner.
+	$effect(() => {
+		void island;
+		void coords;
+		areaWarning = null;
+	});
 
 	const issueEntries = Object.entries(ISSUE_TYPES) as [
 		IssueType,
@@ -46,7 +68,15 @@
 				const guessed = nearestIsland(coords.lat, coords.lng);
 				if (guessed && island === islandAtRequest) {
 					island = guessed;
-					locationMsg = `Approximate location attached ✓ — looks like ${guessed}`;
+					let place = guessed;
+					if (guessed === 'New Providence' && area.trim() === '') {
+						const near = nearestNPArea(coords.lat, coords.lng);
+						if (near && near.distanceKm <= AREA_SUGGEST_MAX_KM) {
+							area = near.area;
+							place = `${near.area}, ${guessed}`;
+						}
+					}
+					locationMsg = `Approximate location attached ✓ — looks like ${place}`;
 				} else {
 					locationMsg = 'Approximate location attached ✓';
 				}
@@ -85,7 +115,24 @@
 		return text.length > 0 ? text : null;
 	}
 
-	async function submit(): Promise<void> {
+	/**
+	 * GPS-vs-typed-area sanity check: the map pin sits at the GPS fix while the
+	 * label and cluster come from the typed area, so a mismatch puts a
+	 * "Carmichael" dot in the middle of Englerston. Only possible for New
+	 * Providence areas with known centroids.
+	 */
+	function areaMismatch(): { typed: string; suggested: string } | null {
+		if (!coords || island !== 'New Providence') return null;
+		const typed = knownNPArea(area);
+		if (!typed) return null;
+		const [tLat, tLng] = NP_AREA_COORDS[typed];
+		if (distanceKm(coords.lat, coords.lng, tLat, tLng) <= AREA_MISMATCH_KM) return null;
+		const near = nearestNPArea(coords.lat, coords.lng);
+		if (!near || near.area === typed || near.distanceKm > AREA_SUGGEST_MAX_KM) return null;
+		return { typed, suggested: near.area };
+	}
+
+	async function submit(areaConfirmed = false): Promise<void> {
 		error = '';
 		if (!issueType) {
 			error = 'Please choose what you are reporting.';
@@ -99,6 +146,14 @@
 			error = 'Please tell us the area.';
 			return;
 		}
+		if (!areaConfirmed) {
+			const mismatch = areaMismatch();
+			if (mismatch) {
+				areaWarning = mismatch;
+				return;
+			}
+		}
+		areaWarning = null;
 		step = 'sending';
 		try {
 			const res = await fetch('/api/reports', {
@@ -194,6 +249,7 @@
 						photoDataUrl = null;
 						coords = null;
 						locationMsg = '';
+						areaWarning = null;
 						resultEvent = null;
 					}}
 				>
@@ -259,6 +315,7 @@
 				<input
 					type="text"
 					bind:value={area}
+					oninput={() => (areaWarning = null)}
 					list="np-areas"
 					placeholder="e.g. Pinewood Gardens"
 					maxlength="80"
@@ -357,9 +414,35 @@
 			</p>
 		{/if}
 
+		{#if areaWarning}
+			<div class="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
+				<p class="text-sm leading-relaxed text-amber-900">
+					📍 Your attached location looks like <b>{areaWarning.suggested}</b>, but you entered
+					<b>{areaWarning.typed}</b>. Which one is it?
+				</p>
+				<div class="mt-2 flex gap-2">
+					<button
+						class="flex-1 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600"
+						onclick={() => {
+							area = areaWarning!.suggested;
+							submit(true);
+						}}
+					>
+						Use {areaWarning.suggested}
+					</button>
+					<button
+						class="flex-1 rounded-lg bg-white px-3 py-2 text-xs font-bold text-navy-700 ring-1 ring-navy-200 hover:bg-navy-50"
+						onclick={() => submit(true)}
+					>
+						Keep {areaWarning.typed}
+					</button>
+				</div>
+			</div>
+		{/if}
+
 		<button
 			class="mt-5 w-full rounded-xl bg-gold-400 px-4 py-3.5 text-base font-extrabold text-navy-900 shadow-sm transition-colors hover:bg-gold-300 disabled:opacity-60"
-			onclick={submit}
+			onclick={() => submit()}
 			disabled={step === 'sending'}
 		>
 			{step === 'sending' ? 'Sending…' : 'Submit report'}

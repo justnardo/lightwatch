@@ -105,11 +105,27 @@ export const NP_AREAS = [
 ] as const;
 
 /**
- * Approximate centroids for seeded/geocoded areas (New Providence).
- * Used by the demo seed and as a fallback location when a reporter
- * doesn't share device coordinates.
+ * Approximate centroids for every NP_AREAS entry (New Providence).
+ * Used by the demo seed, as a fallback location when a reporter doesn't
+ * share device coordinates, and by nearestNPArea() to suggest/sanity-check
+ * the report form's area field. Keep in sync with NP_AREAS (enforced by a
+ * unit test).
  */
 export const NP_AREA_COORDS: Record<string, [number, number]> = {
+	Adelaide: [24.998, -77.501],
+	'Baillou Hill Road': [25.048, -77.352],
+	'Bain Town': [25.068, -77.35],
+	Centreville: [25.068, -77.335],
+	Chippingham: [25.072, -77.36],
+	'Gambier Village': [25.059, -77.455],
+	'Grants Town': [25.065, -77.343],
+	'Love Beach': [25.057, -77.487],
+	'Lyford Cay': [25.026, -77.52],
+	'Paradise Island': [25.084, -77.32],
+	'Sandilands Village': [25.041, -77.279],
+	'Stapledon Gardens': [25.052, -77.37],
+	'West Bay Street': [25.077, -77.385],
+	Yamacraw: [25.03, -77.265],
 	'Pinewood Gardens': [25.0113, -77.3252],
 	Carmichael: [25.0069, -77.4022],
 	'Fox Hill': [25.048, -77.2884],
@@ -157,6 +173,42 @@ export const ISLAND_COORDS: Record<string, [number, number]> = {
 	'Harbour Island': [25.5001, -76.6349],
 	'Spanish Wells': [25.5417, -76.7593]
 };
+
+/** Approximate distance in km between two coordinates (equirectangular — fine at Bahamas scale). */
+export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+	const DEG_KM = 111.32;
+	const dLat = lat1 - lat2;
+	const dLng = (lng1 - lng2) * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
+	return Math.sqrt(dLat * dLat + dLng * dLng) * DEG_KM;
+}
+
+/** Only suggest a New Providence area from GPS when a known centroid is this close. */
+export const AREA_SUGGEST_MAX_KM = 3;
+/** Warn before submitting when the typed NP area's centroid is farther than this from the GPS fix. */
+export const AREA_MISMATCH_KM = 2;
+
+/**
+ * Nearest known New Providence area to a coordinate, with its distance.
+ * Used to pre-fill / sanity-check the report form's area field when the
+ * reporter shares device location — a suggestion, not ground truth.
+ */
+export function nearestNPArea(
+	lat: number,
+	lng: number
+): { area: string; distanceKm: number } | null {
+	let best: { area: string; distanceKm: number } | null = null;
+	for (const [area, [aLat, aLng]] of Object.entries(NP_AREA_COORDS)) {
+		const km = distanceKm(lat, lng, aLat, aLng);
+		if (best === null || km < best.distanceKm) best = { area, distanceKm: km };
+	}
+	return best;
+}
+
+/** Case-insensitive lookup of a typed area against the known NP centroids. */
+export function knownNPArea(area: string): string | null {
+	const wanted = area.trim().toLowerCase();
+	return Object.keys(NP_AREA_COORDS).find((k) => k.toLowerCase() === wanted) ?? null;
+}
 
 /**
  * Extra reference points for elongated islands, used only by nearestIsland().
