@@ -158,6 +158,37 @@ export const ISLAND_COORDS: Record<string, [number, number]> = {
 	'Spanish Wells': [25.5417, -76.7593]
 };
 
+/**
+ * Best-guess island for a coordinate: the island whose centroid is closest,
+ * using an equirectangular approximation (fine at Bahamas scale). Returns
+ * null outside the Bahamas bounding box. Used to pre-fill the report form's
+ * island picker when the reporter shares device location — it's a suggestion
+ * the reporter can override, not ground truth.
+ */
+export function nearestIsland(lat: number, lng: number): string | null {
+	if (
+		lat < BAHAMAS_BOUNDS.minLat ||
+		lat > BAHAMAS_BOUNDS.maxLat ||
+		lng < BAHAMAS_BOUNDS.minLng ||
+		lng > BAHAMAS_BOUNDS.maxLng
+	) {
+		return null;
+	}
+	const lngScale = Math.cos((lat * Math.PI) / 180);
+	let best: string | null = null;
+	let bestDist = Infinity;
+	for (const [island, [iLat, iLng]] of Object.entries(ISLAND_COORDS)) {
+		const dLat = lat - iLat;
+		const dLng = (lng - iLng) * lngScale;
+		const dist = dLat * dLat + dLng * dLng;
+		if (dist < bestDist) {
+			bestDist = dist;
+			best = island;
+		}
+	}
+	return best;
+}
+
 /** Deterministic small offset from a string, so different areas on the same
  * island land on distinct-but-stable map spots (±~0.025°). */
 function areaJitter(area: string): [number, number] {
