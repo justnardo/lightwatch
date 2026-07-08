@@ -1,15 +1,10 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
 	import { page } from '$app/state';
-	import { injectAnalytics } from '@vercel/analytics/sveltekit';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
 	import './layout.css';
 
 	let { children, data } = $props();
-
-	// Vercel Web Analytics — no-op unless deployed on Vercel.
-	if (browser) injectAnalytics();
 
 	const links = [
 		{ href: '/', label: 'Live Map' },
