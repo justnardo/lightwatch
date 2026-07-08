@@ -9,6 +9,8 @@
 
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
+	AreaAlert,
+	AreaFollower,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
@@ -20,6 +22,7 @@ import type {
 	ReportStatus,
 	WhatsAppSession
 } from '$lib/types';
+import { alertKindFor } from '../alerts';
 import { assignToEvent, corroborateDamage, expireStale, recomputeEvent } from '../clustering';
 import type { DataProvider } from './provider';
 import { buildSeedReports } from './seed';
@@ -65,6 +68,64 @@ export class DemoProvider implements DataProvider {
 				event.resolvedAt = new Date().toISOString();
 			}
 		}
+	}
+
+	// ---- area alerts ---------------------------------------------------------
+
+	private followers: AreaFollower[] = [];
+	private alertOutbox: AreaAlert[] = [];
+	/** At-most-once per (event, phone, kind), even if statuses flap. */
+	private sentAlertKeys = new Set<string>();
+
+	private statusSnapshot(): Map<string, EventStatus> {
+		return new Map(this.events.map((e) => [e.id, e.status]));
+	}
+
+	/** Compare event statuses against a snapshot and queue follower alerts. */
+	private enqueueAlerts(before: Map<string, EventStatus>): void {
+		for (const e of this.events) {
+			const kind = alertKindFor(before.get(e.id), e.status);
+			if (!kind) continue;
+			for (const f of this.followers) {
+				if (f.island !== e.island || f.area !== e.area) continue;
+				const key = `${e.id}|${f.phone}|${kind}`;
+				if (this.sentAlertKeys.has(key)) continue;
+				this.sentAlertKeys.add(key);
+				this.alertOutbox.push({
+					id: crypto.randomUUID(),
+					eventId: e.id,
+					phone: f.phone,
+					island: e.island,
+					area: e.area,
+					kind,
+					issueType: e.dominantIssueType,
+					createdAt: new Date().toISOString()
+				});
+			}
+		}
+	}
+
+	async followArea(phone: string, island: string, area: string): Promise<void> {
+		if (await this.isFollowing(phone, island, area)) return;
+		this.followers.push({
+			id: crypto.randomUUID(),
+			phone,
+			island,
+			area,
+			createdAt: new Date().toISOString()
+		});
+	}
+
+	async unfollowAll(phone: string): Promise<void> {
+		this.followers = this.followers.filter((f) => f.phone !== phone);
+	}
+
+	async isFollowing(phone: string, island: string, area: string): Promise<boolean> {
+		return this.followers.some((f) => f.phone === phone && f.island === island && f.area === area);
+	}
+
+	async takePendingAlerts(limit: number): Promise<AreaAlert[]> {
+		return this.alertOutbox.splice(0, limit);
 	}
 
 	// ---- internal pipeline -------------------------------------------------
@@ -189,7 +250,9 @@ export class DemoProvider implements DataProvider {
 			isFlagged: false,
 			isHidden: false
 		};
+		const before = this.statusSnapshot();
 		const event = this.ingest(report, now);
+		this.enqueueAlerts(before);
 		return { report: toPublic(report), event };
 	}
 
@@ -217,17 +280,21 @@ export class DemoProvider implements DataProvider {
 	async setReportStatus(id: string, status: ReportStatus): Promise<void> {
 		const report = this.reports.find((r) => r.id === id);
 		if (!report) return;
+		const before = this.statusSnapshot();
 		report.status = status;
 		report.updatedAt = new Date().toISOString();
 		this.touchEventOf(report);
+		this.enqueueAlerts(before);
 	}
 
 	async setReportHidden(id: string, hidden: boolean): Promise<void> {
 		const report = this.reports.find((r) => r.id === id);
 		if (!report) return;
+		const before = this.statusSnapshot();
 		report.isHidden = hidden;
 		report.updatedAt = new Date().toISOString();
 		this.touchEventOf(report);
+		this.enqueueAlerts(before);
 	}
 
 	async setReportFlagged(id: string, flagged: boolean): Promise<void> {
@@ -240,6 +307,7 @@ export class DemoProvider implements DataProvider {
 	async setEventStatus(id: string, status: EventStatus): Promise<void> {
 		const event = this.events.find((e) => e.id === id);
 		if (!event) return;
+		const before = this.statusSnapshot();
 		event.status = status;
 		if (status === 'resolved') {
 			event.resolvedAt = new Date().toISOString();
@@ -247,6 +315,7 @@ export class DemoProvider implements DataProvider {
 				if (member.status === 'reported') member.status = 'resolved';
 			}
 		}
+		this.enqueueAlerts(before);
 	}
 
 	// ---- notices ----------------------------------------------------------------
@@ -327,6 +396,8 @@ export class DemoProvider implements DataProvider {
 	// ---- maintenance ----------------------------------------------------------
 
 	async runMaintenance(): Promise<void> {
+		const before = this.statusSnapshot();
 		expireStale(this.reports, this.events, new Date());
+		this.enqueueAlerts(before);
 	}
 }

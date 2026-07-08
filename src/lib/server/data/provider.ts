@@ -11,6 +11,7 @@
 import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import type {
+	AreaAlert,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
@@ -60,6 +61,13 @@ export interface DataProvider {
 	getWhatsAppSession(phone: string): Promise<WhatsAppSession | null>;
 	saveWhatsAppSession(session: WhatsAppSession): Promise<void>;
 	clearWhatsAppSession(phone: string): Promise<void>;
+
+	/** Area alerts — "follow my area" over WhatsApp. */
+	followArea(phone: string, island: string, area: string): Promise<void>;
+	unfollowAll(phone: string): Promise<void>;
+	isFollowing(phone: string, island: string, area: string): Promise<boolean>;
+	/** Dequeue up to `limit` unsent alerts, marking them sent. */
+	takePendingAlerts(limit: number): Promise<AreaAlert[]>;
 
 	/** Expiry pass — run on a schedule and after writes. */
 	runMaintenance(): Promise<void>;

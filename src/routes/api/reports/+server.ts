@@ -1,14 +1,27 @@
 import { json } from '@sveltejs/kit';
 import { MAX_REPORTS_PER_HOUR } from '$lib/constants';
+import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
 import { getSessionId } from '$lib/server/session';
 import { validateReportInput } from '$lib/server/validate';
+import { sendWhatsAppText } from '$lib/server/whatsapp/send';
 import type { RequestHandler } from './$types';
+
+/** Deliver any area alerts produced by the work this request just did. */
+async function deliverAlerts(provider: Awaited<ReturnType<typeof getProvider>>): Promise<void> {
+	try {
+		await drainAlerts(provider, sendWhatsAppText);
+	} catch (error) {
+		console.error('[alerts] drain failed:', error);
+	}
+}
 
 /** Public map/dashboard data: rounded reports + clusters + area rollups. */
 export const GET: RequestHandler = async ({ setHeaders }) => {
 	const provider = await getProvider();
 	await provider.runMaintenance();
+	// The maintenance pass can quiet/expire clusters — notify followers.
+	await deliverAlerts(provider);
 	const [reports, events, areaStats, notices] = await Promise.all([
 		provider.listPublicReports(),
 		provider.listOutageEvents(),
@@ -56,6 +69,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	}
 
 	const { report, event } = await provider.createReport(result.input);
+	// This report may have just verified a cluster — notify followers.
+	await deliverAlerts(provider);
 	return json({
 		ok: true,
 		report,

@@ -111,6 +111,29 @@ export interface Notice {
 	createdAt: string;
 }
 
+/** A WhatsApp number following an area for outage alerts. */
+export interface AreaFollower {
+	id: string;
+	phone: string;
+	island: string;
+	area: string;
+	createdAt: string;
+}
+
+export type AlertKind = 'verified' | 'possibly_restored' | 'resolved';
+
+/** One queued outbound alert (event status transition × follower). */
+export interface AreaAlert {
+	id: string;
+	eventId: string;
+	phone: string;
+	island: string;
+	area: string;
+	kind: AlertKind;
+	issueType: IssueType | null;
+	createdAt: string;
+}
+
 export interface NewReportInput {
 	sessionId: string;
 	source: ReportSource;

@@ -93,6 +93,85 @@ describe('DemoProvider', () => {
 		expect(count).toBe(2);
 	});
 
+	describe('area alerts', () => {
+		const winton = {
+			source: 'web' as const,
+			issueType: 'power_outage' as const,
+			island: 'New Providence',
+			area: 'Winton'
+		};
+
+		it('queues a verified alert for followers when a cluster verifies — once', async () => {
+			await provider.followArea('12425550001', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			await provider.createReport({ ...winton, sessionId: 'b' });
+			await provider.createReport({ ...winton, sessionId: 'c' }); // → active
+
+			const alerts = await provider.takePendingAlerts(10);
+			expect(alerts).toHaveLength(1);
+			expect(alerts[0].kind).toBe('verified');
+			expect(alerts[0].phone).toBe('12425550001');
+			expect(alerts[0].area).toBe('Winton');
+			expect(alerts[0].issueType).toBe('power_outage');
+
+			// A fourth report keeps the event active — no duplicate alert.
+			await provider.createReport({ ...winton, sessionId: 'd' });
+			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
+		});
+
+		it('does not alert non-followers or followers of other areas', async () => {
+			await provider.followArea('12425550002', 'New Providence', 'Palmdale');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			await provider.createReport({ ...winton, sessionId: 'b' });
+			await provider.createReport({ ...winton, sessionId: 'c' });
+			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
+		});
+
+		it('queues possibly_restored when a verified cluster goes quiet, and resolved on admin action', async () => {
+			await provider.followArea('12425550003', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			await provider.createReport({ ...winton, sessionId: 'b' });
+			await provider.createReport({ ...winton, sessionId: 'c' });
+			await provider.takePendingAlerts(10); // drop the verified alert
+
+			// Age the cluster past the quiet threshold (2× the 3h window),
+			// then run maintenance. Test-only reach-in via the shared reference.
+			const events = await provider.listOutageEvents();
+			const event = events.find((e) => e.area === 'Winton')!;
+			event.lastReportedAt = new Date(Date.now() - 7 * 3600_000).toISOString();
+			await provider.runMaintenance();
+
+			const quietAlerts = await provider.takePendingAlerts(10);
+			expect(quietAlerts).toHaveLength(1);
+			expect(quietAlerts[0].kind).toBe('possibly_restored');
+
+			await provider.setEventStatus(event.id, 'resolved');
+			const resolvedAlerts = await provider.takePendingAlerts(10);
+			expect(resolvedAlerts).toHaveLength(1);
+			expect(resolvedAlerts[0].kind).toBe('resolved');
+		});
+
+		it('never alerts for clusters that were not verified', async () => {
+			await provider.followArea('12425550004', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'only-one' });
+			const events = await provider.listOutageEvents();
+			const event = events.find((e) => e.area === 'Winton')!;
+			event.lastReportedAt = new Date(Date.now() - 13 * 3600_000).toISOString();
+			await provider.runMaintenance(); // monitoring → expired, silently
+			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
+		});
+
+		it('unfollowAll stops future alerts', async () => {
+			await provider.followArea('12425550005', 'New Providence', 'Winton');
+			await provider.unfollowAll('12425550005');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			await provider.createReport({ ...winton, sessionId: 'b' });
+			await provider.createReport({ ...winton, sessionId: 'c' });
+			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
+			expect(await provider.isFollowing('12425550005', 'New Providence', 'Winton')).toBe(false);
+		});
+	});
+
 	it('resolving an event resolves its open member reports', async () => {
 		const events = await provider.listOutageEvents();
 		const pinewood = events.find(

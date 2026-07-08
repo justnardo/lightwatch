@@ -8,7 +8,14 @@
  * is transport-agnostic — the webhook route just passes phone + text in and
  * sends the reply back out.
  *
- * Flow: idle → island → area → issue → still_out → note → done
+ * Flow: idle → island → area → issue → still_out → note → offer_follow → done
+ *
+ * Two extra steps exist outside the reporting flow:
+ *   offer_follow    — after filing, "Reply YES for updates" (area alerts)
+ *   confirm_restore — armed when a possibly_restored alert is sent; the
+ *                     1/2 reply feeds back into the data (2 = still out
+ *                     files a fresh report and revives the cluster)
+ * STOP unsubscribes from all area alerts; cancel/restart only reset the flow.
  */
 
 import { ISLANDS, ISSUE_TYPES, VERIFY_THRESHOLD } from '$lib/constants';
@@ -75,6 +82,8 @@ async function fileReport(
 	draft: Record<string, unknown>
 ): Promise<string> {
 	const issueType = draft.issueType as IssueType;
+	const island = draft.island as string;
+	const area = draft.area as string;
 	const restored = draft.stillOut === false;
 	const noteParts: string[] = [];
 	if (restored) noteParts.push('[Power restored]');
@@ -84,11 +93,24 @@ async function fileReport(
 		sessionId: `wa:${phone}`,
 		source: 'whatsapp',
 		issueType,
-		island: draft.island as string,
-		area: draft.area as string,
+		island,
+		area,
 		description: noteParts.length > 0 ? redactContactInfo(noteParts.join(' ')) : null
 	});
-	await provider.clearWhatsAppSession(phone);
+
+	// Offer area alerts once — repeat reporters who already follow skip it.
+	let followOffer = '';
+	if (await provider.isFollowing(phone, island, area)) {
+		await provider.clearWhatsAppSession(phone);
+	} else {
+		await provider.saveWhatsAppSession({
+			phoneNumber: phone,
+			currentStep: 'offer_follow',
+			draftReport: { island, area },
+			lastMessageAt: new Date().toISOString()
+		});
+		followOffer = `\n\n🔔 Want updates for *${area}*? Reply YES and I'll message you when the outage is verified and when power looks restored. Reply STOP anytime to opt out.`;
+	}
 
 	let outro: string;
 	if (event && event.status === 'active') {
@@ -106,7 +128,7 @@ async function fileReport(
 			? '\n\n📄 Keep the damaged appliance, receipts, and any repair estimates — do not discard anything before inspection. A guided claim helper is coming soon.'
 			: '';
 
-	return `✅ Thanks! Your report has been added to LightWatch242.\n${outro}${damageNote}`;
+	return `✅ Thanks! Your report has been added to LightWatch242.\n${outro}${damageNote}${followOffer}`;
 }
 
 export async function handleInbound(
@@ -116,7 +138,15 @@ export async function handleInbound(
 ): Promise<WaReply> {
 	const trimmed = text.trim().slice(0, 500);
 
-	if (/^(cancel|stop|restart|reset)$/i.test(trimmed)) {
+	if (/^(stop|unsubscribe)$/i.test(trimmed)) {
+		await provider.unfollowAll(phone);
+		await provider.clearWhatsAppSession(phone);
+		return {
+			text: "You've been unsubscribed from all area updates and won't hear from us unless you message first. Reply anytime to file a new report. 👍"
+		};
+	}
+
+	if (/^(cancel|restart|reset)$/i.test(trimmed)) {
 		await provider.clearWhatsAppSession(phone);
 		return {
 			text: 'Cancelled. Message us anytime to file a new report. 👍'
@@ -209,6 +239,54 @@ export async function handleInbound(
 				note
 			});
 			return { text: confirmation };
+		}
+
+		case 'offer_follow': {
+			const island = session.draftReport.island as string;
+			const area = session.draftReport.area as string;
+			if (/^(yes|y|follow|ok)$/i.test(trimmed)) {
+				await provider.followArea(phone, island, area);
+				await provider.clearWhatsAppSession(phone);
+				return {
+					text: `🔔 You're following *${area}*, ${island}. I'll message you when the outage is verified and when power looks restored. Reply STOP anytime to opt out.`
+				};
+			}
+			if (isSkip(trimmed)) {
+				await provider.clearWhatsAppSession(phone);
+				return { text: 'No problem 👍 Message us anytime to file a new report.' };
+			}
+			// Anything else: treat it as the start of a fresh conversation.
+			session.currentStep = 'island';
+			session.draftReport = {};
+			await provider.saveWhatsAppSession(session);
+			return { text: GREETING + islandMenu() };
+		}
+
+		case 'confirm_restore': {
+			const island = session.draftReport.island as string;
+			const area = session.draftReport.area as string;
+			if (trimmed === '1') {
+				await provider.clearWhatsAppSession(phone);
+				return {
+					text: `Great news! ⚡ Thanks for confirming — if reports for *${area}* stay quiet, the outage will be marked restored shortly.`
+				};
+			}
+			if (trimmed === '2') {
+				// Still out: file a fresh report so the cluster stays alive and
+				// the map reflects reality.
+				const confirmation = await fileReport(provider, phone, {
+					island,
+					area,
+					issueType: session.draftReport.issueType ?? 'power_outage',
+					stillOut: true,
+					note: ''
+				});
+				return { text: confirmation };
+			}
+			session.currentStep = 'island';
+			session.draftReport = {};
+			await provider.saveWhatsAppSession(session);
+			return { text: GREETING + islandMenu() };
 		}
 
 		default: {
