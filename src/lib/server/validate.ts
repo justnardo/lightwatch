@@ -16,6 +16,18 @@ export type ValidationResult =
 	| { ok: true; input: NewReportInput }
 	| { ok: false; error: string };
 
+/**
+ * Descriptions are shown publicly, so strip phone-number-like sequences the
+ * reporter may have volunteered. Deliberately conservative: only runs of 7+
+ * digits (allowing +, spaces, dashes, dots and parentheses between them) are
+ * redacted, so times, dates, counts and street names pass through untouched.
+ */
+export function redactContactInfo(text: string): string {
+	return text.replace(/[+(]?\d[\d\s\-.()]*\d/g, (match) =>
+		match.replace(/\D/g, '').length >= 7 ? '[number removed]' : match
+	);
+}
+
 export function validateReportInput(
 	raw: unknown,
 	sessionId: string,
@@ -42,7 +54,7 @@ export function validateReportInput(
 
 	let description: string | null = null;
 	if (typeof body.description === 'string' && body.description.trim().length > 0) {
-		description = body.description.trim();
+		description = redactContactInfo(body.description.trim());
 		if (description.length > MAX_DESCRIPTION_LEN) {
 			return { ok: false, error: 'Description is too long (max 500 characters).' };
 		}

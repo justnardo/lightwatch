@@ -383,6 +383,10 @@
 				: 'e.g. Whole street is dark, transformer made a loud bang'}
 			class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
 		></textarea>
+		<p class="mt-1 text-[11px] text-slate-400">
+			Reports are public — please don't include your house or apartment number, phone number, or
+			other personal details.
+		</p>
 
 		<label class="mt-2 block">
 			<span class="mb-1 block text-xs font-semibold text-slate-500">Add a photo (optional, max 2 MB)</span>

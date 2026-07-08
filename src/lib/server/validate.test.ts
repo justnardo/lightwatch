@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateReportInput } from './validate';
+import { redactContactInfo, validateReportInput } from './validate';
 
 const good = {
 	issueType: 'power_outage',
@@ -62,5 +62,37 @@ describe('validateReportInput', () => {
 		);
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.input.photoUrls).toEqual(['data:image/png;base64,abc']);
+	});
+
+	it('redacts phone numbers from descriptions (they are public)', () => {
+		const result = validateReportInput(
+			{ ...good, description: 'Whole street dark, call me at (242) 555-1234' },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.input.description).toBe('Whole street dark, call me at [number removed]');
+		}
+	});
+});
+
+describe('redactContactInfo', () => {
+	it('redacts phone-number-like sequences', () => {
+		expect(redactContactInfo('call (242) 555-1234 anytime')).toBe('call [number removed] anytime');
+		expect(redactContactInfo('reach me on 5551234')).toBe('reach me on [number removed]');
+		expect(redactContactInfo('+1 242 555 1234')).toBe('[number removed]');
+		expect(redactContactInfo('BPL line 302-1800 not answering')).toBe(
+			'BPL line [number removed] not answering'
+		);
+	});
+
+	it('leaves times, dates, counts and street numbers alone', () => {
+		expect(redactContactInfo('out for 24 hours since 3 pm')).toBe('out for 24 hours since 3 pm');
+		expect(redactContactInfo('transformer #4 blew around 10:30')).toBe(
+			'transformer #4 blew around 10:30'
+		);
+		expect(redactContactInfo('3 poles down on 2 streets')).toBe('3 poles down on 2 streets');
+		expect(redactContactInfo('since 07/07 around 9')).toBe('since 07/07 around 9');
 	});
 });
