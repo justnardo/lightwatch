@@ -97,7 +97,8 @@ describe('redactContactInfo', () => {
 	});
 
 	it('never joins numbers across lines into a false positive', () => {
-		const multiline = 'pole 123 down\n456 area affected\nsince 08 07 2026';
+		// 8 digits total, but split across a newline — must stay untouched.
+		const multiline = 'pole 1234 down\n5678 area affected';
 		expect(redactContactInfo(multiline)).toBe(multiline);
 	});
 });

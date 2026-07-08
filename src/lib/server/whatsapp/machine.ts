@@ -13,6 +13,7 @@
 
 import { ISLANDS, ISSUE_TYPES, VERIFY_THRESHOLD } from '$lib/constants';
 import type { DataProvider } from '$lib/server/data/provider';
+import { redactContactInfo } from '$lib/server/validate';
 import type { IssueType, WhatsAppSession } from '$lib/types';
 
 export interface WaReply {
@@ -85,7 +86,7 @@ async function fileReport(
 		issueType,
 		island: draft.island as string,
 		area: draft.area as string,
-		description: noteParts.length > 0 ? noteParts.join(' ') : null
+		description: noteParts.length > 0 ? redactContactInfo(noteParts.join(' ')) : null
 	});
 	await provider.clearWhatsAppSession(phone);
 

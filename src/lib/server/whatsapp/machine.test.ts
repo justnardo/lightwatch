@@ -42,6 +42,20 @@ describe('WhatsApp state machine', () => {
 		expect(waReport!.area).toBe('Pinewood Gardens');
 	});
 
+	it('redacts phone numbers from the note (descriptions are public)', async () => {
+		await walk(provider, [
+			'hi',
+			'1',
+			'Pinewood Gardens',
+			'1',
+			'1',
+			'Whole street dark, call me at (242) 555-1234'
+		]);
+		const admin = await provider.listAdminReports();
+		const waReport = admin.find((r) => r.sessionId === `wa:${PHONE}`);
+		expect(waReport?.description).toBe('Whole street dark, call me at [number removed]');
+	});
+
 	it('accepts island names typed as text', async () => {
 		await walk(provider, ['hello', 'Grand Bahama', 'Freeport', '4', 'skip']);
 		const admin = await provider.listAdminReports();
