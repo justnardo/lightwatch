@@ -13,6 +13,7 @@
 
 import { ISLANDS, ISSUE_TYPES, VERIFY_THRESHOLD } from '$lib/constants';
 import type { DataProvider } from '$lib/server/data/provider';
+import { redactContactInfo } from '$lib/server/validate';
 import type { IssueType, WhatsAppSession } from '$lib/types';
 
 export interface WaReply {
@@ -85,7 +86,7 @@ async function fileReport(
 		issueType,
 		island: draft.island as string,
 		area: draft.area as string,
-		description: noteParts.length > 0 ? noteParts.join(' ') : null
+		description: noteParts.length > 0 ? redactContactInfo(noteParts.join(' ')) : null
 	});
 	await provider.clearWhatsAppSession(phone);
 
@@ -177,8 +178,8 @@ export async function handleInbound(
 				return {
 					text:
 						issueType === 'appliance_damage'
-							? 'Sorry that happened. What was damaged, and when? You can also send a photo or note — or reply "skip".'
-							: 'Got it. Want to add a photo or note (e.g. which corner or pole)? Reply "skip" to finish.'
+							? 'Sorry that happened. What was damaged, and when? You can also send a photo or note — or reply "skip". (Reports are public — no house numbers or phone numbers please.)'
+							: 'Got it. Want to add a photo or note (e.g. which corner or pole)? Reply "skip" to finish. (Reports are public — no house numbers or phone numbers please.)'
 				};
 			}
 			await advance('still_out', { issueType });
@@ -196,7 +197,9 @@ export async function handleInbound(
 				};
 			}
 			await advance('note', { stillOut: n !== 2 });
-			return { text: 'Almost done. Add a photo or note if you like — or reply "skip".' };
+			return {
+				text: 'Almost done. Add a photo or note if you like — or reply "skip". (Reports are public — no house numbers or phone numbers please.)'
+			};
 		}
 
 		case 'note': {
