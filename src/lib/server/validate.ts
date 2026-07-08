@@ -19,11 +19,13 @@ export type ValidationResult =
 /**
  * Descriptions are shown publicly, so strip phone-number-like sequences the
  * reporter may have volunteered. Deliberately conservative: only runs of 7+
- * digits (allowing +, spaces, dashes, dots and parentheses between them) are
- * redacted, so times, dates, counts and street names pass through untouched.
+ * digits are redacted, so times, dates, counts and street names pass through
+ * untouched. Between digits, at most 3 separators (space, tab, dash, dot,
+ * parentheses) are allowed — never newlines — so unrelated numbers on
+ * different lines are never joined into a false positive.
  */
 export function redactContactInfo(text: string): string {
-	return text.replace(/[+(]?\d[\d\s\-.()]*\d/g, (match) =>
+	return text.replace(/[+(]?\d(?:[ \t\-.()]{0,3}\d)+/g, (match) =>
 		match.replace(/\D/g, '').length >= 7 ? '[number removed]' : match
 	);
 }

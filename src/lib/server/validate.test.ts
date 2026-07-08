@@ -95,4 +95,9 @@ describe('redactContactInfo', () => {
 		expect(redactContactInfo('3 poles down on 2 streets')).toBe('3 poles down on 2 streets');
 		expect(redactContactInfo('since 07/07 around 9')).toBe('since 07/07 around 9');
 	});
+
+	it('never joins numbers across lines into a false positive', () => {
+		const multiline = 'pole 123 down\n456 area affected\nsince 08 07 2026';
+		expect(redactContactInfo(multiline)).toBe(multiline);
+	});
 });
