@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ISLAND_COORDS, nearestIsland } from './constants';
+import {
+	ISLAND_COORDS,
+	NP_AREA_COORDS,
+	distanceKm,
+	knownNPArea,
+	nearestIsland,
+	nearestNPArea
+} from './constants';
 
 describe('nearestIsland', () => {
 	it('maps downtown Nassau to New Providence', () => {
@@ -42,5 +49,46 @@ describe('nearestIsland', () => {
 		expect(nearestIsland(25.7617, -80.1918)).toBeNull(); // Miami
 		expect(nearestIsland(18.4655, -66.1057)).toBeNull(); // San Juan
 		expect(nearestIsland(0, 0)).toBeNull();
+	});
+});
+
+describe('distanceKm', () => {
+	it('is zero for identical points', () => {
+		expect(distanceKm(25.0443, -77.3504, 25.0443, -77.3504)).toBe(0);
+	});
+
+	it('roughly matches known distances', () => {
+		// Downtown Nassau → Cable Beach is about 8 km as the crow flies.
+		const km = distanceKm(25.0781, -77.3386, 25.0768, -77.4139);
+		expect(km).toBeGreaterThan(6);
+		expect(km).toBeLessThan(10);
+	});
+});
+
+describe('nearestNPArea', () => {
+	it('returns each area for its own centroid', () => {
+		for (const [area, [lat, lng]] of Object.entries(NP_AREA_COORDS)) {
+			const near = nearestNPArea(lat, lng);
+			expect(near?.area, area).toBe(area);
+			expect(near?.distanceKm, area).toBe(0);
+		}
+	});
+
+	it('maps a point inside Englerston to Englerston, not Carmichael', () => {
+		const near = nearestNPArea(25.056, -77.34);
+		expect(near?.area).toBe('Englerston');
+		expect(near!.distanceKm).toBeLessThan(1);
+	});
+});
+
+describe('knownNPArea', () => {
+	it('matches case-insensitively and trims', () => {
+		expect(knownNPArea('carmichael')).toBe('Carmichael');
+		expect(knownNPArea('  FOX HILL ')).toBe('Fox Hill');
+	});
+
+	it('returns null for unlisted areas', () => {
+		expect(knownNPArea('Somewhere Else')).toBeNull();
+		expect(knownNPArea('')).toBeNull();
 	});
 });

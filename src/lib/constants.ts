@@ -158,6 +158,42 @@ export const ISLAND_COORDS: Record<string, [number, number]> = {
 	'Spanish Wells': [25.5417, -76.7593]
 };
 
+/** Approximate distance in km between two coordinates (equirectangular — fine at Bahamas scale). */
+export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+	const DEG_KM = 111.32;
+	const dLat = lat1 - lat2;
+	const dLng = (lng1 - lng2) * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
+	return Math.sqrt(dLat * dLat + dLng * dLng) * DEG_KM;
+}
+
+/** Only suggest a New Providence area from GPS when a known centroid is this close. */
+export const AREA_SUGGEST_MAX_KM = 3;
+/** Warn before submitting when the typed NP area's centroid is farther than this from the GPS fix. */
+export const AREA_MISMATCH_KM = 2;
+
+/**
+ * Nearest known New Providence area to a coordinate, with its distance.
+ * Used to pre-fill / sanity-check the report form's area field when the
+ * reporter shares device location — a suggestion, not ground truth.
+ */
+export function nearestNPArea(
+	lat: number,
+	lng: number
+): { area: string; distanceKm: number } | null {
+	let best: { area: string; distanceKm: number } | null = null;
+	for (const [area, [aLat, aLng]] of Object.entries(NP_AREA_COORDS)) {
+		const km = distanceKm(lat, lng, aLat, aLng);
+		if (best === null || km < best.distanceKm) best = { area, distanceKm: km };
+	}
+	return best;
+}
+
+/** Case-insensitive lookup of a typed area against the known NP centroids. */
+export function knownNPArea(area: string): string | null {
+	const wanted = area.trim().toLowerCase();
+	return Object.keys(NP_AREA_COORDS).find((k) => k.toLowerCase() === wanted) ?? null;
+}
+
 /**
  * Extra reference points for elongated islands, used only by nearestIsland().
  * A single centroid misassigns the far ends of long islands to small
