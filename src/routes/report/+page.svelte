@@ -33,6 +33,15 @@
 	let areaWarning = $state<{ typed: string; suggested: string } | null>(null);
 	let resultEvent = $state<OutageEvent | null>(null);
 
+	// The mismatch warning is only meaningful for the island/coords it was
+	// computed against — changing either (or editing the area, via oninput)
+	// dismisses it rather than leaving a stale banner.
+	$effect(() => {
+		void island;
+		void coords;
+		areaWarning = null;
+	});
+
 	const issueEntries = Object.entries(ISSUE_TYPES) as [
 		IssueType,
 		(typeof ISSUE_TYPES)[IssueType]

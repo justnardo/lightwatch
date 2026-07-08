@@ -105,11 +105,27 @@ export const NP_AREAS = [
 ] as const;
 
 /**
- * Approximate centroids for seeded/geocoded areas (New Providence).
- * Used by the demo seed and as a fallback location when a reporter
- * doesn't share device coordinates.
+ * Approximate centroids for every NP_AREAS entry (New Providence).
+ * Used by the demo seed, as a fallback location when a reporter doesn't
+ * share device coordinates, and by nearestNPArea() to suggest/sanity-check
+ * the report form's area field. Keep in sync with NP_AREAS (enforced by a
+ * unit test).
  */
 export const NP_AREA_COORDS: Record<string, [number, number]> = {
+	Adelaide: [24.998, -77.501],
+	'Baillou Hill Road': [25.048, -77.352],
+	'Bain Town': [25.068, -77.35],
+	Centreville: [25.068, -77.335],
+	Chippingham: [25.072, -77.36],
+	'Gambier Village': [25.059, -77.455],
+	'Grants Town': [25.065, -77.343],
+	'Love Beach': [25.057, -77.487],
+	'Lyford Cay': [25.026, -77.52],
+	'Paradise Island': [25.084, -77.32],
+	'Sandilands Village': [25.041, -77.279],
+	'Stapledon Gardens': [25.052, -77.37],
+	'West Bay Street': [25.077, -77.385],
+	Yamacraw: [25.03, -77.265],
 	'Pinewood Gardens': [25.0113, -77.3252],
 	Carmichael: [25.0069, -77.4022],
 	'Fox Hill': [25.048, -77.2884],

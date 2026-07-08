@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	BAHAMAS_BOUNDS,
 	ISLAND_COORDS,
+	NP_AREAS,
 	NP_AREA_COORDS,
 	distanceKm,
 	knownNPArea,
@@ -78,6 +80,23 @@ describe('nearestNPArea', () => {
 		const near = nearestNPArea(25.056, -77.34);
 		expect(near?.area).toBe('Englerston');
 		expect(near!.distanceKm).toBeLessThan(1);
+	});
+
+	it('covers every suggested NP area, so GPS never auto-fills a neighbour instead', () => {
+		for (const area of NP_AREAS) {
+			const coords = NP_AREA_COORDS[area];
+			expect(coords, `${area} is missing from NP_AREA_COORDS`).toBeDefined();
+			const [lat, lng] = coords;
+			expect(lat).toBeGreaterThan(BAHAMAS_BOUNDS.minLat);
+			expect(lat).toBeLessThan(BAHAMAS_BOUNDS.maxLat);
+			expect(lng).toBeGreaterThan(BAHAMAS_BOUNDS.minLng);
+			expect(lng).toBeLessThan(BAHAMAS_BOUNDS.maxLng);
+		}
+	});
+
+	it('maps Paradise Island to itself, not Downtown Nassau', () => {
+		const near = nearestNPArea(25.084, -77.318);
+		expect(near?.area).toBe('Paradise Island');
 	});
 });
 
