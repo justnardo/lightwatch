@@ -12,6 +12,7 @@ import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import type {
 	AreaAlert,
+	AreaFollower,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
@@ -68,6 +69,12 @@ export interface DataProvider {
 	isFollowing(phone: string, island: string, area: string): Promise<boolean>;
 	/** Dequeue up to `limit` unsent alerts, marking them sent. */
 	takePendingAlerts(limit: number): Promise<AreaAlert[]>;
+
+	/** Admin surfaces for the alert system. */
+	listFollowers(): Promise<AreaFollower[]>;
+	unfollowArea(followerId: string): Promise<void>;
+	/** Newest first, sent and pending alike (sentAt tells them apart). */
+	listRecentAlerts(limit: number): Promise<AreaAlert[]>;
 
 	/** Expiry pass — run on a schedule and after writes. */
 	runMaintenance(): Promise<void>;

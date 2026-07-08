@@ -161,6 +161,35 @@ describe('DemoProvider', () => {
 			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
 		});
 
+		it('keeps alert history for the admin panel: pending → sent', async () => {
+			await provider.followArea('12425550006', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			await provider.createReport({ ...winton, sessionId: 'b' });
+			await provider.createReport({ ...winton, sessionId: 'c' });
+
+			let recent = await provider.listRecentAlerts(10);
+			expect(recent).toHaveLength(1);
+			expect(recent[0].sentAt).toBeNull();
+
+			await provider.takePendingAlerts(10);
+			recent = await provider.listRecentAlerts(10);
+			expect(recent).toHaveLength(1); // still in history
+			expect(recent[0].sentAt).not.toBeNull();
+			// ...but never handed to the sender twice
+			expect(await provider.takePendingAlerts(10)).toHaveLength(0);
+		});
+
+		it('unfollowArea removes a single subscription, not the whole phone', async () => {
+			await provider.followArea('12425550007', 'New Providence', 'Winton');
+			await provider.followArea('12425550007', 'Exuma', 'George Town');
+			const winton7 = (await provider.listFollowers()).find(
+				(f) => f.phone === '12425550007' && f.area === 'Winton'
+			)!;
+			await provider.unfollowArea(winton7.id);
+			expect(await provider.isFollowing('12425550007', 'New Providence', 'Winton')).toBe(false);
+			expect(await provider.isFollowing('12425550007', 'Exuma', 'George Town')).toBe(true);
+		});
+
 		it('unfollowAll stops future alerts', async () => {
 			await provider.followArea('12425550005', 'New Providence', 'Winton');
 			await provider.unfollowAll('12425550005');

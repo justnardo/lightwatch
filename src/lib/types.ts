@@ -122,7 +122,7 @@ export interface AreaFollower {
 
 export type AlertKind = 'verified' | 'possibly_restored' | 'resolved';
 
-/** One queued outbound alert (event status transition × follower). */
+/** One outbound alert (event status transition × follower). */
 export interface AreaAlert {
 	id: string;
 	eventId: string;
@@ -132,6 +132,8 @@ export interface AreaAlert {
 	kind: AlertKind;
 	issueType: IssueType | null;
 	createdAt: string;
+	/** null while waiting in the outbox; set when handed to the sender. */
+	sentAt: string | null;
 }
 
 export interface NewReportInput {
