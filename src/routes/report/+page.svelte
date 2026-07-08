@@ -32,6 +32,9 @@
 		}
 		locating = true;
 		locationMsg = '';
+		// If the reporter picks an island while the GPS fix is pending, the
+		// late callback must not overwrite their explicit choice.
+		const islandAtRequest = island;
 		navigator.geolocation.getCurrentPosition(
 			(pos) => {
 				// Rounded before it ever leaves the device (~110 m).
@@ -41,7 +44,7 @@
 				};
 				locating = false;
 				const guessed = nearestIsland(coords.lat, coords.lng);
-				if (guessed) {
+				if (guessed && island === islandAtRequest) {
 					island = guessed;
 					locationMsg = `Approximate location attached ✓ — looks like ${guessed}`;
 				} else {

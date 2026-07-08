@@ -159,11 +159,50 @@ export const ISLAND_COORDS: Record<string, [number, number]> = {
 };
 
 /**
- * Best-guess island for a coordinate: the island whose centroid is closest,
- * using an equirectangular approximation (fine at Bahamas scale). Returns
- * null outside the Bahamas bounding box. Used to pre-fill the report form's
- * island picker when the reporter shares device location — it's a suggestion
- * the reporter can override, not ground truth.
+ * Extra reference points for elongated islands, used only by nearestIsland().
+ * A single centroid misassigns the far ends of long islands to small
+ * neighbours — e.g. Gregory Town (north Eleuthera) is closer to the Harbour
+ * Island centroid, and Stella Maris (north Long Island) to Rum Cay's.
+ * Approximate settlement coordinates.
+ */
+const ISLAND_EXTRA_ANCHORS: Record<string, [number, number][]> = {
+	Eleuthera: [
+		[25.475, -76.683], // North Eleuthera
+		[25.383, -76.583], // Gregory Town
+		[25.343, -76.492], // Hatchet Bay
+		[24.901, -76.201] // Rock Sound
+	],
+	Andros: [
+		[25.141, -78.033], // Nicholl's Town
+		[24.231, -77.68], // Mangrove Cay
+		[24.09, -77.54] // Kemp's Bay
+	],
+	Abaco: [
+		[26.874, -77.494], // Coopers Town
+		[26.01, -77.4] // Sandy Point
+	],
+	'Grand Bahama': [
+		[26.687, -78.977], // West End
+		[26.655, -77.963] // McLean's Town
+	],
+	'Long Island': [
+		[23.582, -75.265] // Stella Maris
+	],
+	Exuma: [
+		[24.171, -76.446] // Staniel Cay
+	],
+	'Cat Island': [
+		[24.626, -75.672] // Arthur's Town
+	]
+};
+
+/**
+ * Best-guess island for a coordinate: the island with the closest reference
+ * point (centroid plus extra anchors for elongated islands), using an
+ * equirectangular approximation (fine at Bahamas scale). Returns null outside
+ * the Bahamas bounding box. Used to pre-fill the report form's island picker
+ * when the reporter shares device location — it's a suggestion the reporter
+ * can override, not ground truth.
  */
 export function nearestIsland(lat: number, lng: number): string | null {
 	if (
@@ -177,13 +216,15 @@ export function nearestIsland(lat: number, lng: number): string | null {
 	const lngScale = Math.cos((lat * Math.PI) / 180);
 	let best: string | null = null;
 	let bestDist = Infinity;
-	for (const [island, [iLat, iLng]] of Object.entries(ISLAND_COORDS)) {
-		const dLat = lat - iLat;
-		const dLng = (lng - iLng) * lngScale;
-		const dist = dLat * dLat + dLng * dLng;
-		if (dist < bestDist) {
-			bestDist = dist;
-			best = island;
+	for (const [island, centroid] of Object.entries(ISLAND_COORDS)) {
+		for (const [iLat, iLng] of [centroid, ...(ISLAND_EXTRA_ANCHORS[island] ?? [])]) {
+			const dLat = lat - iLat;
+			const dLng = (lng - iLng) * lngScale;
+			const dist = dLat * dLat + dLng * dLng;
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = island;
+			}
 		}
 	}
 	return best;
