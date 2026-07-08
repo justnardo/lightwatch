@@ -1,5 +1,6 @@
 <script lang="ts">
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
+	import { flushQueuedReports, pendingReportCount, queueReport } from '$lib/offlineQueue';
 	import {
 		AREA_MISMATCH_KM,
 		AREA_SUGGEST_MAX_KM,
@@ -32,6 +33,20 @@
 	let error = $state('');
 	let areaWarning = $state<{ typed: string; suggested: string } | null>(null);
 	let resultEvent = $state<OutageEvent | null>(null);
+	let queuedOffline = $state(false);
+	let pendingQueued = $state(0);
+
+	async function refreshPending(): Promise<void> {
+		await flushQueuedReports();
+		pendingQueued = await pendingReportCount();
+	}
+
+	$effect(() => {
+		void refreshPending();
+		const onOnline = () => void refreshPending();
+		window.addEventListener('online', onOnline);
+		return () => window.removeEventListener('online', onOnline);
+	});
 
 	// The mismatch warning is only meaningful for the island/coords it was
 	// computed against — changing either (or editing the area, via oninput)
@@ -155,20 +170,37 @@
 		}
 		areaWarning = null;
 		step = 'sending';
+		const payload = {
+			issueType,
+			island,
+			area: area.trim(),
+			latitude: coords?.lat ?? null,
+			longitude: coords?.lng ?? null,
+			description: buildDescription(),
+			photoUrls: photoDataUrl ? [photoDataUrl] : []
+		};
+		let res: Response;
 		try {
-			const res = await fetch('/api/reports', {
+			res = await fetch('/api/reports', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					issueType,
-					island,
-					area: area.trim(),
-					latitude: coords?.lat ?? null,
-					longitude: coords?.lng ?? null,
-					description: buildDescription(),
-					photoUrls: photoDataUrl ? [photoDataUrl] : []
-				})
+				body: JSON.stringify(payload)
 			});
+		} catch {
+			// No connection — outages are exactly when signal is worst. Save the
+			// report locally; it sends automatically when the connection returns.
+			try {
+				await queueReport(payload);
+				pendingQueued = await pendingReportCount();
+				queuedOffline = true;
+				step = 'done';
+			} catch {
+				error = 'Could not reach the server. Please check your connection and try again.';
+				step = 'form';
+			}
+			return;
+		}
+		try {
 			const body = await res.json();
 			if (!body.ok) {
 				error = body.error ?? 'Something went wrong. Please try again.';
@@ -178,7 +210,7 @@
 			resultEvent = body.event;
 			step = 'done';
 		} catch {
-			error = 'Could not reach the server. Please check your connection and try again.';
+			error = 'Something went wrong. Please try again.';
 			step = 'form';
 		}
 	}
@@ -195,7 +227,44 @@
 </svelte:head>
 
 <div class="mx-auto max-w-xl px-4 py-6">
-	{#if step === 'done'}
+	{#if step === 'done' && queuedOffline}
+		<div class="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
+			<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sky-100 text-3xl">
+				📡
+			</div>
+			<h1 class="mt-3 text-xl font-extrabold text-navy-800">You're offline — report saved</h1>
+			<p class="mt-2 text-sm leading-relaxed text-slate-600">
+				Your report for <b>{area}, {island}</b> is saved on this device and will be sent
+				automatically as soon as your connection returns. No need to resubmit — just keep the app
+				installed or revisit this page later.
+			</p>
+			{#if pendingQueued > 1}
+				<p class="mt-2 text-xs text-slate-500">
+					{pendingQueued} reports are waiting to send.
+				</p>
+			{/if}
+			<div class="mt-5 grid gap-2">
+				<button
+					class="rounded-xl bg-navy-700 px-4 py-3 text-sm font-bold text-white hover:bg-navy-600"
+					onclick={() => {
+						step = 'form';
+						issueType = null;
+						island = '';
+						area = '';
+						description = '';
+						photoDataUrl = null;
+						coords = null;
+						locationMsg = '';
+						areaWarning = null;
+						resultEvent = null;
+						queuedOffline = false;
+					}}
+				>
+					Submit another report
+				</button>
+			</div>
+		</div>
+	{:else if step === 'done'}
 		<div class="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
 			<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-3xl">
 				✅
@@ -262,6 +331,14 @@
 		<p class="mt-1 text-sm text-slate-500">
 			Takes about 30 seconds. No account needed — your exact location is never shown publicly.
 		</p>
+
+		{#if pendingQueued > 0}
+			<p class="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-900 ring-1 ring-sky-200">
+				📡 {pendingQueued}
+				{pendingQueued === 1 ? 'saved report is' : 'saved reports are'} waiting to send — they'll go
+				out automatically when you're back online.
+			</p>
+		{/if}
 
 		<!-- Issue type -->
 		<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">What's happening?</h2>
