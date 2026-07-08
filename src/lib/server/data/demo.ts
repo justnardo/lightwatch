@@ -73,7 +73,8 @@ export class DemoProvider implements DataProvider {
 	// ---- area alerts ---------------------------------------------------------
 
 	private followers: AreaFollower[] = [];
-	private alertOutbox: AreaAlert[] = [];
+	/** Full alert history; sentAt === null means still waiting in the outbox. */
+	private alerts: AreaAlert[] = [];
 	/** At-most-once per (event, phone, kind), even if statuses flap. */
 	private sentAlertKeys = new Set<string>();
 
@@ -91,7 +92,7 @@ export class DemoProvider implements DataProvider {
 				const key = `${e.id}|${f.phone}|${kind}`;
 				if (this.sentAlertKeys.has(key)) continue;
 				this.sentAlertKeys.add(key);
-				this.alertOutbox.push({
+				this.alerts.push({
 					id: crypto.randomUUID(),
 					eventId: e.id,
 					phone: f.phone,
@@ -99,7 +100,8 @@ export class DemoProvider implements DataProvider {
 					area: e.area,
 					kind,
 					issueType: e.dominantIssueType,
-					createdAt: new Date().toISOString()
+					createdAt: new Date().toISOString(),
+					sentAt: null
 				});
 			}
 		}
@@ -125,7 +127,22 @@ export class DemoProvider implements DataProvider {
 	}
 
 	async takePendingAlerts(limit: number): Promise<AreaAlert[]> {
-		return this.alertOutbox.splice(0, limit);
+		const pending = this.alerts.filter((a) => a.sentAt === null).slice(0, limit);
+		const now = new Date().toISOString();
+		for (const alert of pending) alert.sentAt = now;
+		return pending;
+	}
+
+	async listFollowers(): Promise<AreaFollower[]> {
+		return [...this.followers].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async unfollowArea(followerId: string): Promise<void> {
+		this.followers = this.followers.filter((f) => f.id !== followerId);
+	}
+
+	async listRecentAlerts(limit: number): Promise<AreaAlert[]> {
+		return [...this.alerts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 	}
 
 	// ---- internal pipeline -------------------------------------------------

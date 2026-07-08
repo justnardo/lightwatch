@@ -2,7 +2,9 @@ import { fail } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import { attemptLogin, grantAdmin, isAdmin, revokeAdmin } from '$lib/server/adminAuth';
+import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
+import { sendWhatsAppText } from '$lib/server/whatsapp/send';
 import type { EventStatus, ReportStatus } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -13,13 +15,24 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	}
 	const provider = await getProvider();
 	await provider.runMaintenance();
-	const [reports, events, messages, notices] = await Promise.all([
+	const [reports, events, messages, notices, followers, alerts] = await Promise.all([
 		provider.listAdminReports(),
 		provider.listOutageEvents(),
 		provider.listContactMessages(),
-		provider.listAllNotices()
+		provider.listAllNotices(),
+		provider.listFollowers(),
+		provider.listRecentAlerts(100)
 	]);
-	return { authed: true as const, reports, events, messages, notices, mode: provider.mode };
+	return {
+		authed: true as const,
+		reports,
+		events,
+		messages,
+		notices,
+		followers,
+		alerts,
+		mode: provider.mode
+	};
 };
 
 const REPORT_STATUSES: ReportStatus[] = ['reported', 'possibly_restored', 'resolved', 'expired'];
@@ -139,5 +152,22 @@ export const actions: Actions = {
 		const provider = await getProvider();
 		await provider.setEventStatus(id, status);
 		return { success: true };
+	},
+
+	unfollow: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		await provider.unfollowArea(id);
+		return { success: true };
+	},
+
+	alertsDrain: async ({ cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const provider = await getProvider();
+		const alertsSent = await drainAlerts(provider, sendWhatsAppText);
+		return { success: true, alertsSent };
 	}
 };

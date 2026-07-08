@@ -8,7 +8,7 @@
 
 	let { data, form } = $props();
 
-	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices'>('queue');
+	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices' | 'alerts'>('queue');
 
 	const flaggedCount = $derived(
 		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
@@ -16,6 +16,18 @@
 	const unreadCount = $derived(
 		data.authed ? data.messages.filter((m) => !m.isRead).length : 0
 	);
+	const pendingAlertCount = $derived(
+		data.authed ? data.alerts.filter((a) => a.sentAt === null).length : 0
+	);
+	const followedAreaCount = $derived(
+		data.authed ? new Set(data.followers.map((f) => `${f.island}|${f.area}`)).size : 0
+	);
+
+	const ALERT_KIND_META: Record<string, { label: string; classes: string }> = {
+		verified: { label: 'Verified', classes: 'bg-gold-100 text-gold-700' },
+		possibly_restored: { label: 'Restore check', classes: 'bg-sky-100 text-sky-700' },
+		resolved: { label: 'Resolved', classes: 'bg-green-100 text-green-700' }
+	};
 </script>
 
 <svelte:head>
@@ -108,6 +120,17 @@
 				onclick={() => (tab = 'notices')}
 			>
 				📢 Notices
+			</button>
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'alerts'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'alerts')}
+			>
+				🔔 Alerts
+				{#if pendingAlertCount > 0}
+					<span class="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white">{pendingAlertCount}</span>
+				{/if}
 			</button>
 		</div>
 
@@ -383,6 +406,123 @@
 					</div>
 				{/each}
 			</div>
+		{:else if tab === 'alerts'}
+			<div class="mt-4 grid gap-3 sm:grid-cols-3">
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-navy-800">{data.followers.length}</div>
+					<div class="text-xs font-semibold text-slate-500">
+						{data.followers.length === 1 ? 'follower' : 'followers'}
+					</div>
+				</div>
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-navy-800">{followedAreaCount}</div>
+					<div class="text-xs font-semibold text-slate-500">
+						{followedAreaCount === 1 ? 'area followed' : 'areas followed'}
+					</div>
+				</div>
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 {pendingAlertCount > 0 ? 'ring-amber-200' : 'ring-slate-100'}">
+					<div class="text-2xl font-extrabold {pendingAlertCount > 0 ? 'text-amber-600' : 'text-navy-800'}">
+						{pendingAlertCount}
+					</div>
+					<div class="text-xs font-semibold text-slate-500">pending alerts</div>
+					{#if pendingAlertCount > 0}
+						<form method="POST" action="?/alertsDrain" use:enhance class="mt-2">
+							<button class="rounded-lg bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-600">
+								Send pending now
+							</button>
+						</form>
+					{/if}
+				</div>
+			</div>
+			<p class="mt-2 text-[11px] text-slate-400">
+				Alerts normally send themselves within seconds of a cluster changing status. A growing
+				pending count means WhatsApp sends are failing — check the server logs.
+			</p>
+
+			<h2 class="mt-6 text-sm font-extrabold tracking-wide text-navy-700 uppercase">Followers</h2>
+			{#if data.followers.length === 0}
+				<p class="mt-3 text-sm text-slate-400">
+					No one is following an area yet. Reporters are offered updates after filing via
+					WhatsApp.
+				</p>
+			{:else}
+				<div class="mt-3 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+					<table class="w-full min-w-[560px] text-sm">
+						<thead>
+							<tr class="border-b border-slate-100 text-left text-[11px] font-bold text-slate-400 uppercase">
+								<th class="px-4 py-2.5">Phone</th>
+								<th class="px-4 py-2.5">Area</th>
+								<th class="px-4 py-2.5">Island</th>
+								<th class="px-4 py-2.5">Since</th>
+								<th class="px-4 py-2.5"></th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.followers as follower (follower.id)}
+								<tr class="border-b border-slate-50">
+									<td class="px-4 py-2.5 font-mono text-xs text-navy-800">{follower.phone}</td>
+									<td class="px-4 py-2.5 font-semibold text-navy-800">{follower.area}</td>
+									<td class="px-4 py-2.5 text-slate-500">{follower.island}</td>
+									<td class="px-4 py-2.5 text-xs text-slate-400">{timeAgo(follower.createdAt)}</td>
+									<td class="px-4 py-2.5 text-right">
+										<form method="POST" action="?/unfollow" use:enhance>
+											<input type="hidden" name="id" value={follower.id} />
+											<button class="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600 ring-1 ring-red-200 hover:bg-red-100">
+												Remove
+											</button>
+										</form>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+
+			<h2 class="mt-6 text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+				Recent alerts
+			</h2>
+			{#if data.alerts.length === 0}
+				<p class="mt-3 text-sm text-slate-400">
+					No alerts yet. They appear here when a followed area's cluster is verified, looks
+					restored, or is resolved.
+				</p>
+			{:else}
+				<div class="mt-3 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+					<table class="w-full min-w-[560px] text-sm">
+						<thead>
+							<tr class="border-b border-slate-100 text-left text-[11px] font-bold text-slate-400 uppercase">
+								<th class="px-4 py-2.5">Alert</th>
+								<th class="px-4 py-2.5">Area</th>
+								<th class="px-4 py-2.5">To</th>
+								<th class="px-4 py-2.5">Queued</th>
+								<th class="px-4 py-2.5">Status</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.alerts as alert (alert.id)}
+								<tr class="border-b border-slate-50">
+									<td class="px-4 py-2.5">
+										<span class="rounded-full px-2 py-0.5 text-[11px] font-bold {ALERT_KIND_META[alert.kind]?.classes ?? 'bg-slate-100 text-slate-600'}">
+											{ALERT_KIND_META[alert.kind]?.label ?? alert.kind}
+										</span>
+									</td>
+									<td class="px-4 py-2.5 font-semibold text-navy-800">{alert.area}, {alert.island}</td>
+									<td class="px-4 py-2.5 font-mono text-xs text-slate-500">{alert.phone}</td>
+									<td class="px-4 py-2.5 text-xs text-slate-400">{timeAgo(alert.createdAt)}</td>
+									<td class="px-4 py-2.5">
+										{#if alert.sentAt === null}
+											<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">PENDING</span>
+										{:else}
+											<span class="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-700">SENT</span>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
 		{/if}
 	{/if}
 </div>

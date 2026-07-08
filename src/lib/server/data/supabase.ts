@@ -12,6 +12,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
 	AreaAlert,
+	AreaFollower,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
@@ -497,26 +498,71 @@ export class SupabaseProvider implements DataProvider {
 			.is('sent_at', null)
 			.select('*');
 		if (claimError) throw new Error(`takePendingAlerts claim: ${claimError.message}`);
+		return (claimed as AlertRow[]).map(rowToAlert);
+	}
+
+	async listFollowers(): Promise<AreaFollower[]> {
+		const { data, error } = await this.db
+			.from('area_followers')
+			.select('*')
+			.order('created_at', { ascending: false })
+			.limit(1000);
+		if (error) throw new Error(`listFollowers: ${error.message}`);
 		return (
-			claimed as Array<{
+			data as Array<{
 				id: string;
-				event_id: string;
 				phone: string;
 				island: string;
 				area: string;
-				kind: string;
-				issue_type: string | null;
 				created_at: string;
 			}>
 		).map((row) => ({
 			id: row.id,
-			eventId: row.event_id,
 			phone: row.phone,
 			island: row.island,
 			area: row.area,
-			kind: row.kind as AreaAlert['kind'],
-			issueType: row.issue_type as IssueType | null,
 			createdAt: row.created_at
 		}));
 	}
+
+	async unfollowArea(followerId: string): Promise<void> {
+		const { error } = await this.db.from('area_followers').delete().eq('id', followerId);
+		if (error) throw new Error(`unfollowArea: ${error.message}`);
+	}
+
+	async listRecentAlerts(limit: number): Promise<AreaAlert[]> {
+		const { data, error } = await this.db
+			.from('area_alerts')
+			.select('*')
+			.order('created_at', { ascending: false })
+			.limit(limit);
+		if (error) throw new Error(`listRecentAlerts: ${error.message}`);
+		return (data as AlertRow[]).map(rowToAlert);
+	}
+}
+
+interface AlertRow {
+	id: string;
+	event_id: string;
+	phone: string;
+	island: string;
+	area: string;
+	kind: string;
+	issue_type: string | null;
+	created_at: string;
+	sent_at: string | null;
+}
+
+function rowToAlert(row: AlertRow): AreaAlert {
+	return {
+		id: row.id,
+		eventId: row.event_id,
+		phone: row.phone,
+		island: row.island,
+		area: row.area,
+		kind: row.kind as AreaAlert['kind'],
+		issueType: row.issue_type as IssueType | null,
+		createdAt: row.created_at,
+		sentAt: row.sent_at
+	};
 }

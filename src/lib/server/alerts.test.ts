@@ -35,7 +35,8 @@ function makeAlert(kind: AreaAlert['kind']): AreaAlert {
 		area: 'Winton',
 		kind,
 		issueType: 'power_outage',
-		createdAt: new Date().toISOString()
+		createdAt: new Date().toISOString(),
+		sentAt: null
 	};
 }
 
