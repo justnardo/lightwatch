@@ -2,9 +2,19 @@
 	import { page } from '$app/state';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
+	import { flushQueuedReports } from '$lib/offlineQueue';
 	import './layout.css';
 
 	let { children, data } = $props();
+
+	// Deliver any reports that were filed while offline — on load and whenever
+	// the connection comes back, from any page.
+	$effect(() => {
+		void flushQueuedReports();
+		const flush = () => void flushQueuedReports();
+		window.addEventListener('online', flush);
+		return () => window.removeEventListener('online', flush);
+	});
 
 	const links = [
 		{ href: '/', label: 'Live Map' },
