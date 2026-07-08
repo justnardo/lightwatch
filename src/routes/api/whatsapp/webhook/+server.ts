@@ -14,8 +14,10 @@
 import { json, text } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { MAX_WA_MESSAGES_PER_HOUR } from '$lib/constants';
+import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
 import { handleInbound } from '$lib/server/whatsapp/machine';
+import { sendWhatsAppText } from '$lib/server/whatsapp/send';
 import type { RequestHandler } from './$types';
 
 /** Sliding-window message counter per phone (in-memory; per-instance). */
@@ -60,31 +62,6 @@ function extractMessages(payload: unknown): CloudApiMessage[] {
 	return out;
 }
 
-async function sendReply(phone: string, body: string): Promise<void> {
-	const token = env.WHATSAPP_TOKEN;
-	const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID;
-	if (!token || !phoneNumberId) {
-		console.log(`[whatsapp demo] → ${phone}:\n${body}\n`);
-		return;
-	}
-	const res = await fetch(`https://graph.facebook.com/v20.0/${phoneNumberId}/messages`, {
-		method: 'POST',
-		headers: {
-			authorization: `Bearer ${token}`,
-			'content-type': 'application/json'
-		},
-		body: JSON.stringify({
-			messaging_product: 'whatsapp',
-			to: phone,
-			type: 'text',
-			text: { body }
-		})
-	});
-	if (!res.ok) {
-		console.error(`[whatsapp] send failed (${res.status}): ${await res.text()}`);
-	}
-}
-
 export const POST: RequestHandler = async ({ request }) => {
 	let payload: unknown;
 	try {
@@ -105,10 +82,17 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		try {
 			const reply = await handleInbound(provider, phone, body);
-			await sendReply(phone, reply.text);
+			await sendWhatsAppText(phone, reply.text);
 		} catch (error) {
 			console.error('[whatsapp] handler error:', error);
 		}
+	}
+
+	// A reply can verify a cluster — deliver any alerts it produced right away.
+	try {
+		await drainAlerts(provider, sendWhatsAppText);
+	} catch (error) {
+		console.error('[alerts] drain failed:', error);
 	}
 
 	// Always 200 so Meta doesn't retry-storm the endpoint.

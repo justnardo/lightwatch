@@ -64,6 +64,60 @@ describe('WhatsApp state machine', () => {
 		expect(waReport?.issueType).toBe('broken_streetlight');
 	});
 
+	it('offers area updates after filing, and YES subscribes', async () => {
+		const replies = await walk(provider, ['hi', '1', 'Pinewood Gardens', '1', '1', 'skip']);
+		expect(replies.at(-1)).toContain('Reply YES');
+
+		const confirm = await handleInbound(provider, PHONE, 'yes');
+		expect(confirm.text).toMatch(/following \*Pinewood Gardens\*/i);
+		expect(await provider.isFollowing(PHONE, 'New Providence', 'Pinewood Gardens')).toBe(true);
+
+		// A repeat report for the same area does not re-offer.
+		const repeat = await walk(provider, ['hi', '1', 'Pinewood Gardens', '1', '1', 'skip']);
+		expect(repeat.at(-1)).not.toContain('Reply YES');
+	});
+
+	it('declining the follow offer subscribes nothing', async () => {
+		await walk(provider, ['hi', '1', 'Pinewood Gardens', '1', '1', 'skip']);
+		const decline = await handleInbound(provider, PHONE, 'no');
+		expect(decline.text).toMatch(/no problem/i);
+		expect(await provider.isFollowing(PHONE, 'New Providence', 'Pinewood Gardens')).toBe(false);
+	});
+
+	it('STOP unsubscribes from all areas', async () => {
+		await provider.followArea(PHONE, 'New Providence', 'Pinewood Gardens');
+		await provider.followArea(PHONE, 'Exuma', 'George Town');
+		const reply = await handleInbound(provider, PHONE, 'STOP');
+		expect(reply.text).toMatch(/unsubscribed/i);
+		expect(await provider.isFollowing(PHONE, 'New Providence', 'Pinewood Gardens')).toBe(false);
+		expect(await provider.isFollowing(PHONE, 'Exuma', 'George Town')).toBe(false);
+	});
+
+	it('confirm_restore: "2" files a still-out report, "1" does not', async () => {
+		const arm = async () =>
+			provider.saveWhatsAppSession({
+				phoneNumber: PHONE,
+				currentStep: 'confirm_restore',
+				draftReport: { island: 'New Providence', area: 'Winton', issueType: 'power_outage' },
+				lastMessageAt: new Date().toISOString()
+			});
+
+		await arm();
+		const stillOut = await handleInbound(provider, PHONE, '2');
+		expect(stillOut.text).toMatch(/added to LightWatch/i);
+		const admin = await provider.listAdminReports();
+		const filed = admin.find((r) => r.sessionId === `wa:${PHONE}` && r.area === 'Winton');
+		expect(filed).toBeDefined();
+		expect(filed!.description).toBeNull(); // no '[Power restored]' marker
+
+		const countBefore = (await provider.listAdminReports()).length;
+		await arm();
+		const back = await handleInbound(provider, PHONE, '1');
+		expect(back.text).toMatch(/great news/i);
+		expect((await provider.listAdminReports()).length).toBe(countBefore);
+		expect(await provider.getWhatsAppSession(PHONE)).toBeNull();
+	});
+
 	it('re-prompts on invalid menu input without losing progress', async () => {
 		const replies = await walk(provider, ['start', '1', 'Carmichael', '99']);
 		expect(replies.at(-1)).toMatch(/reply with a number|choose one of/i);

@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { DemoProvider } from './data/demo';
+import { alertKindFor, alertText, drainAlerts } from './alerts';
+import type { AreaAlert, EventStatus } from '$lib/types';
+
+describe('alertKindFor', () => {
+	it('fires verified whenever an event becomes active', () => {
+		expect(alertKindFor('monitoring', 'active')).toBe('verified');
+		expect(alertKindFor('possibly_restored', 'active')).toBe('verified');
+	});
+
+	it('fires possibly_restored/resolved only for events that were verified', () => {
+		expect(alertKindFor('active', 'possibly_restored')).toBe('possibly_restored');
+		expect(alertKindFor('monitoring', 'possibly_restored')).toBeNull();
+		expect(alertKindFor('active', 'resolved')).toBe('resolved');
+		expect(alertKindFor('possibly_restored', 'resolved')).toBe('resolved');
+		expect(alertKindFor('monitoring', 'resolved')).toBeNull();
+	});
+
+	it('is silent for no-ops, new events, and expiry', () => {
+		const statuses: EventStatus[] = ['active', 'monitoring', 'possibly_restored', 'resolved'];
+		for (const s of statuses) expect(alertKindFor(s, s)).toBeNull();
+		expect(alertKindFor(undefined, 'monitoring')).toBeNull();
+		expect(alertKindFor('monitoring', 'expired')).toBeNull();
+		expect(alertKindFor('possibly_restored', 'expired')).toBeNull();
+	});
+});
+
+function makeAlert(kind: AreaAlert['kind']): AreaAlert {
+	return {
+		id: 'a1',
+		eventId: 'e1',
+		phone: '12425550000',
+		island: 'New Providence',
+		area: 'Winton',
+		kind,
+		issueType: 'power_outage',
+		createdAt: new Date().toISOString()
+	};
+}
+
+describe('alertText', () => {
+	it('names the area and always offers STOP', () => {
+		for (const kind of ['verified', 'possibly_restored', 'resolved'] as const) {
+			const text = alertText(makeAlert(kind));
+			expect(text).toContain('Winton');
+			expect(text).toContain('STOP');
+		}
+	});
+
+	it('possibly_restored asks the 1/2 confirmation question', () => {
+		const text = alertText(makeAlert('possibly_restored'));
+		expect(text).toContain('1. Yes');
+		expect(text).toContain('2. No');
+	});
+});
+
+describe('drainAlerts', () => {
+	const winton = {
+		source: 'web' as const,
+		issueType: 'power_outage' as const,
+		island: 'New Providence',
+		area: 'Winton'
+	};
+
+	async function verifiedWintonCluster(provider: DemoProvider): Promise<string> {
+		await provider.createReport({ ...winton, sessionId: 'a' });
+		await provider.createReport({ ...winton, sessionId: 'b' });
+		await provider.createReport({ ...winton, sessionId: 'c' });
+		const events = await provider.listOutageEvents();
+		return events.find((e) => e.area === 'Winton')!.id;
+	}
+
+	it('sends each queued alert exactly once', async () => {
+		const provider = new DemoProvider();
+		await provider.followArea('12425550010', 'New Providence', 'Winton');
+		await verifiedWintonCluster(provider);
+
+		const sent: Array<{ phone: string; text: string }> = [];
+		const send = async (phone: string, text: string) => void sent.push({ phone, text });
+
+		expect(await drainAlerts(provider, send)).toBe(1);
+		expect(sent[0].phone).toBe('12425550010');
+		expect(sent[0].text).toContain('VERIFIED');
+		expect(await drainAlerts(provider, send)).toBe(0);
+	});
+
+	it('arms a confirm_restore session for possibly_restored, without clobbering a live conversation', async () => {
+		const provider = new DemoProvider();
+		await provider.followArea('12425550011', 'New Providence', 'Winton');
+		await provider.followArea('12425550012', 'New Providence', 'Winton');
+		const eventId = await verifiedWintonCluster(provider);
+		await drainAlerts(provider, async () => {}); // consume 'verified'
+
+		// 011 is mid-report; 012 is idle.
+		await provider.saveWhatsAppSession({
+			phoneNumber: '12425550011',
+			currentStep: 'area',
+			draftReport: { island: 'Andros' },
+			lastMessageAt: new Date().toISOString()
+		});
+
+		const events = await provider.listOutageEvents();
+		events.find((e) => e.id === eventId)!.lastReportedAt = new Date(
+			Date.now() - 7 * 3600_000
+		).toISOString();
+		await provider.runMaintenance();
+		await drainAlerts(provider, async () => {});
+
+		const busy = await provider.getWhatsAppSession('12425550011');
+		expect(busy?.currentStep).toBe('area'); // untouched
+		const idle = await provider.getWhatsAppSession('12425550012');
+		expect(idle?.currentStep).toBe('confirm_restore');
+		expect(idle?.draftReport.area).toBe('Winton');
+		expect(idle?.draftReport.issueType).toBe('power_outage');
+	});
+});

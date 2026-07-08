@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
+	AreaAlert,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
@@ -446,5 +447,76 @@ export class SupabaseProvider implements DataProvider {
 	async runMaintenance(): Promise<void> {
 		const { error } = await this.db.rpc('expire_stale_reports');
 		if (error) throw new Error(`expire_stale_reports: ${error.message}`);
+	}
+
+	// ---- area alerts (enqueued by the DB trigger in 0006_area_alerts.sql) ----
+
+	async followArea(phone: string, island: string, area: string): Promise<void> {
+		const { error } = await this.db
+			.from('area_followers')
+			.upsert(
+				{ phone, island, area },
+				{ onConflict: 'phone,island,area', ignoreDuplicates: true }
+			);
+		if (error) throw new Error(`followArea: ${error.message}`);
+	}
+
+	async unfollowAll(phone: string): Promise<void> {
+		const { error } = await this.db.from('area_followers').delete().eq('phone', phone);
+		if (error) throw new Error(`unfollowAll: ${error.message}`);
+	}
+
+	async isFollowing(phone: string, island: string, area: string): Promise<boolean> {
+		const { count, error } = await this.db
+			.from('area_followers')
+			.select('id', { count: 'exact', head: true })
+			.eq('phone', phone)
+			.eq('island', island)
+			.eq('area', area);
+		if (error) throw new Error(`isFollowing: ${error.message}`);
+		return (count ?? 0) > 0;
+	}
+
+	async takePendingAlerts(limit: number): Promise<AreaAlert[]> {
+		// Claim-then-return: only rows this update actually flipped are handed
+		// out, so two concurrent drains never send the same alert twice.
+		const { data: rows, error } = await this.db
+			.from('area_alerts')
+			.select('id')
+			.is('sent_at', null)
+			.order('created_at', { ascending: true })
+			.limit(limit);
+		if (error) throw new Error(`takePendingAlerts: ${error.message}`);
+		const ids = (rows as Array<{ id: string }>).map((r) => r.id);
+		if (ids.length === 0) return [];
+
+		const { data: claimed, error: claimError } = await this.db
+			.from('area_alerts')
+			.update({ sent_at: new Date().toISOString() })
+			.in('id', ids)
+			.is('sent_at', null)
+			.select('*');
+		if (claimError) throw new Error(`takePendingAlerts claim: ${claimError.message}`);
+		return (
+			claimed as Array<{
+				id: string;
+				event_id: string;
+				phone: string;
+				island: string;
+				area: string;
+				kind: string;
+				issue_type: string | null;
+				created_at: string;
+			}>
+		).map((row) => ({
+			id: row.id,
+			eventId: row.event_id,
+			phone: row.phone,
+			island: row.island,
+			area: row.area,
+			kind: row.kind as AreaAlert['kind'],
+			issueType: row.issue_type as IssueType | null,
+			createdAt: row.created_at
+		}));
 	}
 }
