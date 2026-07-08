@@ -1,6 +1,6 @@
 <script lang="ts">
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
-	import { ISLANDS, ISSUE_TYPES, NP_AREAS, roundCoord } from '$lib/constants';
+	import { ISLANDS, ISSUE_TYPES, NP_AREAS, nearestIsland, roundCoord } from '$lib/constants';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
 	import type { IssueType, OutageEvent } from '$lib/types';
 
@@ -8,7 +8,7 @@
 
 	let step = $state<Step>('form');
 	let issueType = $state<IssueType | null>(null);
-	let island = $state('New Providence');
+	let island = $state('');
 	let area = $state('');
 	let stillOut = $state(true);
 	let description = $state('');
@@ -32,6 +32,9 @@
 		}
 		locating = true;
 		locationMsg = '';
+		// If the reporter picks an island while the GPS fix is pending, the
+		// late callback must not overwrite their explicit choice.
+		const islandAtRequest = island;
 		navigator.geolocation.getCurrentPosition(
 			(pos) => {
 				// Rounded before it ever leaves the device (~110 m).
@@ -40,7 +43,13 @@
 					lng: roundCoord(pos.coords.longitude)
 				};
 				locating = false;
-				locationMsg = 'Approximate location attached ✓';
+				const guessed = nearestIsland(coords.lat, coords.lng);
+				if (guessed && island === islandAtRequest) {
+					island = guessed;
+					locationMsg = `Approximate location attached ✓ — looks like ${guessed}`;
+				} else {
+					locationMsg = 'Approximate location attached ✓';
+				}
 			},
 			() => {
 				locating = false;
@@ -80,6 +89,10 @@
 		error = '';
 		if (!issueType) {
 			error = 'Please choose what you are reporting.';
+			return;
+		}
+		if (!island) {
+			error = 'Please choose your island.';
 			return;
 		}
 		if (!area.trim()) {
@@ -175,6 +188,7 @@
 					onclick={() => {
 						step = 'form';
 						issueType = null;
+						island = '';
 						area = '';
 						description = '';
 						photoDataUrl = null;
@@ -230,8 +244,11 @@
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Island</span>
 				<select
 					bind:value={island}
-					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 {island
+						? ''
+						: 'text-slate-400'}"
 				>
+					<option value="" disabled>Select your island</option>
 					{#each ISLANDS as isl (isl)}
 						<option value={isl}>{isl}</option>
 					{/each}
