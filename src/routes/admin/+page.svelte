@@ -347,9 +347,10 @@
 								name="note"
 								rows="2"
 								maxlength="300"
+								value={event.moderatorNote ?? ''}
 								placeholder="Public note (e.g. 'BPL crews on site, ETA this evening')"
 								class="w-full rounded-lg border-slate-200 text-xs focus:border-gold-400 focus:ring-gold-400"
-							>{event.moderatorNote ?? ''}</textarea>
+							></textarea>
 							<div class="mt-1.5 flex items-center justify-between gap-2">
 								<label class="flex items-center gap-1.5 text-[11px] text-slate-600">
 									<input type="checkbox" name="notify" value="true" class="rounded border-slate-300 text-gold-500 focus:ring-gold-400" />

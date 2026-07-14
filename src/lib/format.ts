@@ -15,7 +15,9 @@ export function timeAgo(iso: string | null): string {
 /** Future-facing counterpart of timeAgo, e.g. "in 23h". */
 export function timeUntil(iso: string | null): string {
 	if (!iso) return '—';
-	const ms = new Date(iso).getTime() - Date.now();
+	const target = new Date(iso).getTime();
+	if (Number.isNaN(target)) return '—';
+	const ms = target - Date.now();
 	if (ms <= 0) return 'now';
 	const minutes = Math.floor(ms / 60_000);
 	if (minutes < 60) return `in ${Math.max(1, minutes)} min`;

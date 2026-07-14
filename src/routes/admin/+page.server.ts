@@ -181,9 +181,12 @@ export const actions: Actions = {
 			await provider.releaseHold(id);
 		} else {
 			// Time-boxed hold (default 24h) — auto-releases so a forgotten hold
-			// can't strand a cluster on the map.
-			const hours = Number(data.get('hours'));
-			await provider.holdEvent(id, Number.isFinite(hours) && hours > 0 ? hours : 24);
+			// can't strand a cluster on the map. Clamp to [1h, 168h] so a crafted
+			// request can't defeat the time-box; longer outages are covered by
+			// renewing.
+			const raw = Number(data.get('hours'));
+			const hours = Number.isFinite(raw) ? Math.min(168, Math.max(1, raw)) : 24;
+			await provider.holdEvent(id, hours);
 		}
 		return { success: true };
 	},
