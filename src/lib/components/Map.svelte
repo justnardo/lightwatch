@@ -27,6 +27,9 @@
 	let eventLayer: LayerGroup | null = null;
 	let reportLayer: LayerGroup | null = null;
 
+	// Legend collapses by default so it never crowds a small screen.
+	let legendOpen = $state(false);
+
 	function escapeHtml(s: string): string {
 		return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 	}
@@ -60,6 +63,56 @@
 			</div>`;
 	}
 
+	/**
+	 * Distinct marker per lifecycle stage, so a fresh cluster and a fading one
+	 * never look alike (see the legend below):
+	 *   active            — solid, pulsing, sized by reporters, shows count
+	 *   monitoring        — solid dot, no pulse
+	 *   possibly_restored — hollow dashed ring, faded ("maybe back on")
+	 *   resolved          — faded solid green with a check
+	 * Colour still encodes the issue: gold = power, sky = streetlight.
+	 */
+	function eventMarker(e: OutageEvent): { size: number; html: string; z: number } {
+		const gold = e.issueFamily === 'power_loss';
+		const familyColor = gold ? '#f5a800' : '#29abe2';
+
+		if (e.status === 'active') {
+			const size = Math.min(26 + e.uniqueReporterCount * 3, 46);
+			const pulse = gold ? 'lw-pulse' : 'lw-pulse-sky';
+			return {
+				size,
+				z: 500,
+				html: `<div class="${pulse}" style="width:${size}px;height:${size}px;border-radius:9999px;background:${familyColor};opacity:0.9;border:3px solid white;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:${size > 30 ? 13 : 10}px;font-family:system-ui">${e.uniqueReporterCount}</div>`
+			};
+		}
+
+		if (e.status === 'possibly_restored') {
+			const size = 22;
+			return {
+				size,
+				z: 80,
+				html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:white;border:3px dashed ${familyColor};opacity:0.75;box-sizing:border-box"></div>`
+			};
+		}
+
+		if (e.status === 'resolved') {
+			const size = 18;
+			return {
+				size,
+				z: 60,
+				html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:#16a34a;opacity:0.5;border:3px solid white;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:white;font-size:10px;font-weight:800;font-family:system-ui">✓</div>`
+			};
+		}
+
+		// monitoring (gathering reports)
+		const size = 20;
+		return {
+			size,
+			z: 100,
+			html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${familyColor};opacity:0.9;border:3px solid white;box-sizing:border-box"></div>`
+		};
+	}
+
 	function render(): void {
 		if (!leaflet || !map || !eventLayer || !reportLayer) return;
 		const L = leaflet;
@@ -75,19 +128,14 @@
 		);
 
 		for (const e of visibleEvents) {
-			const gold = e.issueFamily === 'power_loss';
-			const verified = e.status === 'active';
-			const resolvedish = e.status === 'resolved';
-			const size = verified ? Math.min(26 + e.uniqueReporterCount * 3, 46) : 20;
-			const color = resolvedish ? '#16a34a' : gold ? '#f5a800' : '#29abe2';
-			const pulseClass = verified ? (gold ? 'lw-pulse' : 'lw-pulse-sky') : '';
+			const { size, html, z } = eventMarker(e);
 			const icon = L.divIcon({
 				className: '',
 				iconSize: [size, size],
 				iconAnchor: [size / 2, size / 2],
-				html: `<div class="${pulseClass}" style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};opacity:${resolvedish ? 0.55 : 0.9};border:3px solid white;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:white;font-weight:800;font-size:${size > 30 ? 13 : 10}px;font-family:system-ui">${verified ? e.uniqueReporterCount : ''}</div>`
+				html
 			});
-			L.marker([e.centerLatitude!, e.centerLongitude!], { icon, zIndexOffset: verified ? 500 : 100 })
+			L.marker([e.centerLatitude!, e.centerLongitude!], { icon, zIndexOffset: z })
 				.bindPopup(eventPopup(e))
 				.addTo(eventLayer);
 		}
@@ -163,4 +211,58 @@
 	});
 </script>
 
-<div bind:this={container} class="h-full w-full" aria-label="Outage map of The Bahamas"></div>
+<div class="relative h-full w-full">
+	<div bind:this={container} class="h-full w-full" aria-label="Outage map of The Bahamas"></div>
+
+	<!-- Legend: what the different markers mean -->
+	<div class="absolute bottom-3 left-3 z-[1000]">
+		{#if legendOpen}
+			<div class="w-52 rounded-xl bg-white/95 p-3 shadow-lg ring-1 ring-slate-200 backdrop-blur">
+				<div class="mb-2 flex items-center justify-between">
+					<span class="text-xs font-extrabold tracking-wide text-navy-700 uppercase">Legend</span>
+					<button
+						class="text-slate-400 hover:text-navy-700"
+						onclick={() => (legendOpen = false)}
+						aria-label="Hide legend"
+					>
+						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+						</svg>
+					</button>
+				</div>
+				<ul class="space-y-1.5 text-[12px] text-slate-600">
+					<li class="flex items-center gap-2">
+						<span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gold-400 text-[8px] font-extrabold text-white shadow ring-1 ring-gold-300">3</span>
+						<span><b class="text-navy-700">Verified outage</b> — 3+ reporters</span>
+					</li>
+					<li class="flex items-center gap-2">
+						<span class="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-white bg-gold-400 shadow"></span>
+						<span><b class="text-navy-700">Gathering reports</b></span>
+					</li>
+					<li class="flex items-center gap-2">
+						<span class="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-dashed border-gold-400 bg-white opacity-80"></span>
+						<span><b class="text-navy-700">Possibly restored</b> — may be back</span>
+					</li>
+					<li class="flex items-center gap-2">
+						<span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 border-white bg-green-600 text-[7px] font-extrabold text-white opacity-60">✓</span>
+						<span><b class="text-navy-700">Resolved</b></span>
+					</li>
+				</ul>
+				<div class="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+					<span class="font-bold text-gold-600">●</span> Power
+					<span class="ml-2 font-bold text-sky-bright">●</span> Streetlight
+				</div>
+			</div>
+		{:else}
+			<button
+				class="flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-navy-700 shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white"
+				onclick={() => (legendOpen = true)}
+			>
+				<svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+					<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+				</svg>
+				Legend
+			</button>
+		{/if}
+	</div>
+</div>
