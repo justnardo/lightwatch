@@ -42,16 +42,23 @@
 	const yScale = $derived(plotH / yMax);
 
 	// Stacked segments per day, bottom-up, with a 2px surface gap between
-	// segments. The topmost segment carries the 4px rounded data-end.
+	// segments: each non-bottom segment is trimmed at its BOTTOM edge, so the
+	// gap sits between it and the segment below. The topmost segment carries
+	// the 4px rounded data-end.
 	type Seg = { y: number; h: number; color: string; top: boolean };
 	function segmentsFor(d: (typeof stats.daily)[number]): Seg[] {
 		const raw = SERIES.map((s) => ({ color: s.color, v: d[s.key] })).filter((s) => s.v > 0);
 		const segs: Seg[] = [];
 		let yCursor = H - PAD.bottom;
 		raw.forEach((s, idx) => {
-			const h = Math.max(1.5, s.v * yScale - (idx > 0 ? 2 : 0));
 			yCursor -= s.v * yScale;
-			segs.push({ y: yCursor + (idx > 0 ? 2 : 0), h, color: s.color, top: idx === raw.length - 1 });
+			const gap = idx > 0 ? 2 : 0;
+			segs.push({
+				y: yCursor,
+				h: Math.max(1.5, s.v * yScale - gap),
+				color: s.color,
+				top: idx === raw.length - 1
+			});
 		});
 		return segs;
 	}
