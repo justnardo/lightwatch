@@ -16,6 +16,7 @@ import type {
 	AreaStat,
 	ContactMessage,
 	EventStatus,
+	HistoryStats,
 	NewReportInput,
 	Notice,
 	OutageEvent,
@@ -32,6 +33,9 @@ export interface DataProvider {
 	listPublicReports(): Promise<PublicReport[]>;
 	listOutageEvents(): Promise<OutageEvent[]>;
 	getAreaStats(): Promise<AreaStat[]>;
+	/** Aggregated history over the last N days (expired reports included —
+	 * they leave the live map but never the record). */
+	getHistoryStats(days: number): Promise<HistoryStats>;
 
 	/** Validated insert; runs cluster assignment and returns the joined event. */
 	createReport(input: NewReportInput): Promise<{ report: PublicReport; event: OutageEvent | null }>;

@@ -46,6 +46,7 @@ In the Supabase dashboard → **SQL Editor**, run each file from
 6. `0006_area_alerts.sql`
 7. `0007_fix_event_expiry.sql`
 8. `0008_moderator_cluster_tools.sql`
+9. `0009_history_stats.sql`
 
 Then schedule the two background jobs (SQL Editor):
 
@@ -146,7 +147,7 @@ An empty map reads as "dead" to first-time visitors. Best options, in order:
 
 ## 9. Final pre-flight checklist
 
-- [ ] All 8 migrations applied; both cron jobs scheduled
+- [ ] All 9 migrations applied; both cron jobs scheduled
 - [ ] `ADMIN_PASSCODE` set to a strong value; `/admin` login works; default is rejected
 - [ ] No "demo data" warning strip or badge on production
 - [ ] Test report submits, clusters, and can be moderated

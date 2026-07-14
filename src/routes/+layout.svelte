@@ -19,6 +19,7 @@
 	const links = [
 		{ href: '/', label: 'Live Map' },
 		{ href: '/dashboard', label: 'Dashboard' },
+		{ href: '/history', label: 'History' },
 		{ href: '/faq', label: 'FAQ' },
 		{ href: '/about', label: 'About' },
 		{ href: '/contact', label: 'Contact' }
