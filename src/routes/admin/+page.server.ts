@@ -169,5 +169,41 @@ export const actions: Actions = {
 		const provider = await getProvider();
 		const alertsSent = await drainAlerts(provider, sendWhatsAppText);
 		return { success: true, alertsSent };
+	},
+
+	eventHold: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const provider = await getProvider();
+		if (data.get('release') === 'true') {
+			await provider.releaseHold(id);
+		} else {
+			// Time-boxed hold (default 24h) — auto-releases so a forgotten hold
+			// can't strand a cluster on the map. Clamp to [1h, 168h] so a crafted
+			// request can't defeat the time-box; longer outages are covered by
+			// renewing.
+			const raw = Number(data.get('hours'));
+			const hours = Number.isFinite(raw) ? Math.min(168, Math.max(1, raw)) : 24;
+			await provider.holdEvent(id, hours);
+		}
+		return { success: true };
+	},
+
+	eventNote: async ({ request, cookies }) => {
+		if (!isAdmin(cookies)) return fail(403, { message: 'Not authorized.' });
+		const data = await request.formData();
+		const id = requireId(data);
+		if (!id) return fail(400, { message: 'Bad request.' });
+		const note = typeof data.get('note') === 'string' ? (data.get('note') as string) : '';
+		if (note.length > 300) return fail(400, { message: 'Note must be under 300 characters.' });
+		const notify = data.get('notify') === 'true';
+		const provider = await getProvider();
+		await provider.setModeratorNote(id, note, notify);
+		if (notify && note.trim().length > 0) {
+			await drainAlerts(provider, sendWhatsAppText);
+		}
+		return { success: true };
 	}
 };

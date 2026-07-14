@@ -150,6 +150,10 @@ export function expireStale(reports: Report[], events: OutageEvent[], now: Date)
 	}
 
 	for (const e of events) {
+		// A moderator "confirmed ongoing" hold suspends all auto-expiry while
+		// it's live. Once it lapses, normal expiry resumes from here.
+		if (e.heldUntil !== null && new Date(e.heldUntil).getTime() > nowMs) continue;
+
 		if (e.status === 'resolved') {
 			const resolvedAt = e.resolvedAt ?? e.lastReportedAt;
 			if (resolvedAt !== null && nowMs - new Date(resolvedAt).getTime() >= RESOLVED_MS) {

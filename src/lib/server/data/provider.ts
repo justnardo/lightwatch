@@ -76,6 +76,13 @@ export interface DataProvider {
 	/** Newest first, sent and pending alike (sentAt tells them apart). */
 	listRecentAlerts(limit: number): Promise<AreaAlert[]>;
 
+	/** Moderator cluster tools. */
+	holdEvent(id: string, hours: number): Promise<void>;
+	releaseHold(id: string): Promise<void>;
+	/** Set (or clear, with empty string) the public moderator note. When
+	 * notify is true, queues a moderator_update alert to the area's followers. */
+	setModeratorNote(id: string, note: string, notify: boolean): Promise<void>;
+
 	/** Expiry pass — run on a schedule and after writes. */
 	runMaintenance(): Promise<void>;
 }

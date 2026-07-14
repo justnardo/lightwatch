@@ -3,7 +3,7 @@
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
-	import { timeAgo } from '$lib/format';
+	import { timeAgo, timeUntil } from '$lib/format';
 	import type { Report } from '$lib/types';
 
 	let { data, form } = $props();
@@ -272,15 +272,21 @@
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.events as event (event.id)}
 					{@const meta = EVENT_STATUS_META[event.status]}
-					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					{@const isHeld = event.heldUntil != null && new Date(event.heldUntil).getTime() > Date.now()}
+					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 {isHeld ? 'ring-2 ring-gold-300' : 'ring-slate-100'}">
 						<div class="flex items-start justify-between gap-2">
 							<div>
 								<div class="font-extrabold text-navy-800">{event.area}</div>
 								<div class="text-xs text-slate-400">{event.island}</div>
 							</div>
-							<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style="background:{meta.color}">
-								{meta.label}
-							</span>
+							<div class="flex flex-col items-end gap-1">
+								<span class="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style="background:{meta.color}">
+									{meta.label}
+								</span>
+								{#if isHeld}
+									<span class="rounded-full bg-gold-100 px-2 py-0.5 text-[10px] font-bold text-gold-700">📌 Ongoing</span>
+								{/if}
+							</div>
 						</div>
 						<div class="mt-2 text-xs text-slate-500">
 							{event.issueFamily === 'power_loss' ? '⚡ Power loss' : '💡 Streetlight'} ·
@@ -301,6 +307,62 @@
 							<button class="rounded-lg bg-navy-700 px-3 py-1 text-xs font-bold text-white hover:bg-navy-600">
 								Update
 							</button>
+						</form>
+
+						<!-- Confirmed-ongoing hold: suspends auto-expiry for 24h -->
+						<div class="mt-2 flex items-center gap-1.5">
+							{#if isHeld}
+								<span class="flex-1 text-[11px] text-gold-700">
+									Held ongoing — auto-releases {timeUntil(event.heldUntil)}
+								</span>
+								<form method="POST" action="?/eventHold" use:enhance>
+									<input type="hidden" name="id" value={event.id} />
+									<input type="hidden" name="hours" value="24" />
+									<button class="rounded-lg bg-gold-50 px-2.5 py-1 text-[11px] font-bold text-gold-700 ring-1 ring-gold-200 hover:bg-gold-100">
+										Renew 24h
+									</button>
+								</form>
+								<form method="POST" action="?/eventHold" use:enhance>
+									<input type="hidden" name="id" value={event.id} />
+									<input type="hidden" name="release" value="true" />
+									<button class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200">
+										Release
+									</button>
+								</form>
+							{:else}
+								<form method="POST" action="?/eventHold" use:enhance>
+									<input type="hidden" name="id" value={event.id} />
+									<input type="hidden" name="hours" value="24" />
+									<button class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-navy-700 ring-1 ring-slate-200 hover:bg-slate-200">
+										📌 Hold as ongoing (24h)
+									</button>
+								</form>
+							{/if}
+						</div>
+
+						<!-- Public moderator note + opt-in follower broadcast -->
+						<form method="POST" action="?/eventNote" use:enhance class="mt-2">
+							<input type="hidden" name="id" value={event.id} />
+							<textarea
+								name="note"
+								rows="2"
+								maxlength="300"
+								value={event.moderatorNote ?? ''}
+								placeholder="Public note (e.g. 'BPL crews on site, ETA this evening')"
+								class="w-full rounded-lg border-slate-200 text-xs focus:border-gold-400 focus:ring-gold-400"
+							></textarea>
+							<div class="mt-1.5 flex items-center justify-between gap-2">
+								<label class="flex items-center gap-1.5 text-[11px] text-slate-600">
+									<input type="checkbox" name="notify" value="true" class="rounded border-slate-300 text-gold-500 focus:ring-gold-400" />
+									Notify followers
+								</label>
+								<button class="rounded-lg bg-navy-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-navy-600">
+									Save note
+								</button>
+							</div>
+							{#if event.moderatorNote}
+								<p class="mt-1 text-[11px] text-slate-400">Current note set {timeAgo(event.moderatorNoteAt)}</p>
+							{/if}
 						</form>
 					</div>
 				{/each}
