@@ -8,6 +8,9 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
 	const days = (PERIODS as readonly number[]).includes(requested) ? requested : 30;
 
 	const provider = await getProvider();
+	// Same pass the map/dashboard run: without it, a cold start could count
+	// long-quiet events as still open and cache the wrong trend for 5 min.
+	await provider.runMaintenance();
 	const stats = await provider.getHistoryStats(days);
 
 	// Aggregates change slowly — let the CDN absorb repeat views.

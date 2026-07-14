@@ -287,7 +287,11 @@ export class DemoProvider implements DataProvider {
 
 	async getHistoryStats(days: number): Promise<HistoryStats> {
 		const now = Date.now();
-		const since = now - days * 86_400_000;
+		// Calendar-aligned window (UTC): today plus the previous N-1 full days,
+		// so every report in the period has a matching daily bucket and the
+		// chart always sums to the KPI total. Mirrors 0009_history_stats.sql.
+		const todayStart = new Date(now).setUTCHours(0, 0, 0, 0);
+		const since = todayStart - (days - 1) * 86_400_000;
 		const inPeriod = this.reports.filter(
 			(r) => !r.isHidden && new Date(r.createdAt).getTime() >= since
 		);

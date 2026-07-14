@@ -3,8 +3,9 @@
 -- Aggregated outage history for the public /history page, in one round trip.
 --
 -- Reports and events are never hard-deleted (expiry only changes status), so
--- the archive already exists; this reads it. The JSON shape mirrors the
--- HistoryStats interface in src/lib/types.ts and the demo implementation in
+-- the archive already exists; this reads it. The JSON shape AND the
+-- calendar-aligned window mirror the HistoryStats interface in
+-- src/lib/types.ts and the demo implementation in
 -- src/lib/server/data/demo.ts — keep the three in sync.
 --
 -- "Verified" = unique_reporter_count >= 3, the clustering engine's own
@@ -17,7 +18,10 @@ language sql
 stable
 as $$
 with bounds as (
-  select now() - make_interval(days => p_days) as since,
+  -- Calendar-aligned window: today plus the previous N-1 full days. The same
+  -- bound feeds the report filter AND the generated day series, so every
+  -- report in the period has a daily bucket and the chart sums to the KPIs.
+  select (date_trunc('day', now()) - make_interval(days => p_days - 1)) as since,
          (date_trunc('day', now()) - make_interval(days => p_days - 1))::date as start_day
 ),
 r as (
