@@ -7,13 +7,14 @@
  * lifetime of the server process.
  */
 
-import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
+import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord, VERIFY_THRESHOLD } from '$lib/constants';
 import type {
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
 	ContactMessage,
 	EventStatus,
+	HistoryStats,
 	NewReportInput,
 	Notice,
 	OutageEvent,
@@ -25,7 +26,7 @@ import type {
 import { alertKindFor } from '../alerts';
 import { assignToEvent, corroborateDamage, expireStale, recomputeEvent } from '../clustering';
 import type { DataProvider } from './provider';
-import { buildSeedReports } from './seed';
+import { buildHistorySeedReports, buildSeedReports } from './seed';
 
 function toPublic(r: Report): PublicReport {
 	return {
@@ -54,7 +55,9 @@ export class DemoProvider implements DataProvider {
 	constructor() {
 		// Feed the seed through the real pipeline (oldest first) so clusters,
 		// verification, and corroboration all come from production logic.
-		const seeds = buildSeedReports(new Date()).sort((a, b) =>
+		// History seeds give the /history page ~30 days of shape in demo mode.
+		const now = new Date();
+		const seeds = [...buildHistorySeedReports(now), ...buildSeedReports(now)].sort((a, b) =>
 			a.createdAt.localeCompare(b.createdAt)
 		);
 		for (const seed of seeds) {
@@ -280,6 +283,95 @@ export class DemoProvider implements DataProvider {
 			byArea.set(key, stat);
 		}
 		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+	}
+
+	async getHistoryStats(days: number): Promise<HistoryStats> {
+		const now = Date.now();
+		const since = now - days * 86_400_000;
+		const inPeriod = this.reports.filter(
+			(r) => !r.isHidden && new Date(r.createdAt).getTime() >= since
+		);
+
+		// Daily buckets, zero-filled oldest → today.
+		const byDay = new Map<string, { powerLoss: number; streetlight: number; applianceDamage: number }>();
+		for (let i = days - 1; i >= 0; i--) {
+			byDay.set(new Date(now - i * 86_400_000).toISOString().slice(0, 10), {
+				powerLoss: 0,
+				streetlight: 0,
+				applianceDamage: 0
+			});
+		}
+		for (const r of inPeriod) {
+			const bucket = byDay.get(r.createdAt.slice(0, 10));
+			if (!bucket) continue;
+			if (r.issueFamily === 'power_loss') bucket.powerLoss += 1;
+			else if (r.issueFamily === 'streetlight') bucket.streetlight += 1;
+			else bucket.applianceDamage += 1;
+		}
+
+		// Events whose life started in the period. uniqueReporterCount >= the
+		// verify threshold is the engine's own definition of "was verified".
+		const periodEvents = this.events.filter(
+			(e) => e.firstReportedAt !== null && new Date(e.firstReportedAt).getTime() >= since
+		);
+		const verified = periodEvents.filter((e) => e.uniqueReporterCount >= VERIFY_THRESHOLD);
+
+		// Approximate outage duration for verified outages that have closed:
+		// resolved → first report to resolution; expired → first to last report.
+		const durations = verified
+			.map((e) => {
+				const start = new Date(e.firstReportedAt!).getTime();
+				const end =
+					e.status === 'resolved' && e.resolvedAt
+						? new Date(e.resolvedAt).getTime()
+						: e.status === 'expired' && e.lastReportedAt
+							? new Date(e.lastReportedAt).getTime()
+							: null;
+				return end !== null && end > start ? (end - start) / 3600_000 : null;
+			})
+			.filter((h): h is number => h !== null)
+			.sort((a, b) => a - b);
+		const medianOutageHours =
+			durations.length === 0
+				? null
+				: durations.length % 2 === 1
+					? durations[(durations.length - 1) / 2]
+					: (durations[durations.length / 2 - 1] + durations[durations.length / 2]) / 2;
+
+		// Most-reported areas.
+		const areaMap = new Map<
+			string,
+			{ island: string; area: string; reports: number; verifiedEvents: number; lastReportAt: string | null }
+		>();
+		for (const r of inPeriod) {
+			const key = `${r.island}|${r.area}`;
+			const entry = areaMap.get(key) ?? {
+				island: r.island,
+				area: r.area,
+				reports: 0,
+				verifiedEvents: 0,
+				lastReportAt: null
+			};
+			entry.reports += 1;
+			if (entry.lastReportAt === null || r.createdAt > entry.lastReportAt) {
+				entry.lastReportAt = r.createdAt;
+			}
+			areaMap.set(key, entry);
+		}
+		for (const e of verified) {
+			const entry = areaMap.get(`${e.island}|${e.area}`);
+			if (entry) entry.verifiedEvents += 1;
+		}
+
+		return {
+			periodDays: days,
+			totalReports: inPeriod.length,
+			verifiedEvents: verified.length,
+			areasAffected: areaMap.size,
+			medianOutageHours,
+			daily: [...byDay.entries()].map(([date, counts]) => ({ date, ...counts })),
+			topAreas: [...areaMap.values()].sort((a, b) => b.reports - a.reports).slice(0, 10)
+		};
 	}
 
 	// ---- writes --------------------------------------------------------------

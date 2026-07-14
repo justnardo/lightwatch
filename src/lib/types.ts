@@ -147,6 +147,31 @@ export interface AreaAlert {
 	sentAt: string | null;
 }
 
+/** Aggregated outage history for the public /history page. */
+export interface HistoryStats {
+	periodDays: number;
+	totalReports: number;
+	verifiedEvents: number;
+	areasAffected: number;
+	/** Median first-report → close for verified outages; null when none closed. */
+	medianOutageHours: number | null;
+	/** One entry per day, oldest first; counts by issue family. */
+	daily: Array<{
+		date: string; // YYYY-MM-DD
+		powerLoss: number;
+		streetlight: number;
+		applianceDamage: number;
+	}>;
+	/** Most-reported areas in the period, descending. */
+	topAreas: Array<{
+		island: string;
+		area: string;
+		reports: number;
+		verifiedEvents: number;
+		lastReportAt: string | null;
+	}>;
+}
+
 export interface NewReportInput {
 	sessionId: string;
 	source: ReportSource;

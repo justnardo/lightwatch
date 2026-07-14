@@ -228,3 +228,89 @@ export function buildSeedReports(now: Date): Report[] {
 
 	return specs.map((s) => makeSeedReport(s, now));
 }
+
+/**
+ * ~30 days of historical activity so the /history page has real shape in demo
+ * mode. Deterministic (fixed-seed PRNG) so tests are stable across runs.
+ * These flow through the same clustering pipeline as everything else; their
+ * reports/events expire off the live map on the first maintenance pass but
+ * stay in the record — which is exactly what history aggregates.
+ */
+export function buildHistorySeedReports(now: Date): Report[] {
+	// mulberry32 — tiny deterministic PRNG.
+	let state = 242;
+	const rand = () => {
+		state |= 0;
+		state = (state + 0x6d2b79f5) | 0;
+		let t = Math.imul(state ^ (state >>> 15), 1 | state);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
+
+	const npAreas = [
+		'Pinewood Gardens',
+		'Carmichael',
+		'Fox Hill',
+		'Cable Beach',
+		'Elizabeth Estates',
+		'Nassau Village',
+		'South Beach',
+		'Golden Gates',
+		'Englerston',
+		'Marathon',
+		'Yamacraw',
+		'Winton'
+	] as const;
+	const familyIslands = [
+		{ island: 'Exuma', area: 'George Town' },
+		{ island: 'Abaco', area: 'Marsh Harbour' },
+		{ island: 'Eleuthera', area: 'Governor’s Harbour' },
+		{ island: 'Andros', area: 'Fresh Creek' }
+	] as const;
+	const powerTypes = ['power_outage', 'power_outage', 'flickering_power', 'low_voltage'] as const;
+
+	const reports: Report[] = [];
+	// Day 3 → 30 back (the recent-activity seed covers the last ~48h).
+	for (let day = 3; day <= 30; day++) {
+		const incidents = 1 + Math.floor(rand() * 3); // 1–3 incidents per day
+		for (let i = 0; i < incidents; i++) {
+			const onFamilyIsland = rand() < 0.2;
+			const spot = onFamilyIsland
+				? pick(familyIslands)
+				: { island: 'New Providence', area: pick(npAreas) };
+			const roll = rand();
+			const issueType =
+				roll < 0.72 ? pick(powerTypes) : roll < 0.92 ? 'broken_streetlight' : 'appliance_damage';
+			const reporters = 1 + Math.floor(rand() * 5); // 1–5 distinct reporters
+			const startHoursAgo = day * 24 + rand() * 14; // some hour of that day
+			for (let p = 0; p < reporters; p++) {
+				seq += 1;
+				const created = new Date(
+					now.getTime() - (startHoursAgo - p * (0.3 + rand() * 0.8)) * 3600_000
+				);
+				reports.push({
+					id: `hist-${seq}`,
+					sessionId: `hist-session-d${day}i${i}p${p}`,
+					source: rand() < 0.6 ? 'whatsapp' : 'web',
+					issueType,
+					issueFamily: familyOf(issueType),
+					outageEventId: null,
+					island: spot.island,
+					area: spot.area,
+					latitude: null,
+					longitude: null,
+					description: null,
+					status: 'reported',
+					photoUrls: [],
+					createdAt: created.toISOString(),
+					updatedAt: created.toISOString(),
+					expiresAt: new Date(created.getTime() + REPORT_TTL_HOURS * 3600_000).toISOString(),
+					isFlagged: false,
+					isHidden: false
+				});
+			}
+		}
+	}
+	return reports;
+}

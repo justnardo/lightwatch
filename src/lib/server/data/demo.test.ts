@@ -271,6 +271,47 @@ describe('DemoProvider', () => {
 		});
 	});
 
+	describe('history stats', () => {
+		it('aggregates the seeded archive with zero-filled days', async () => {
+			const stats = await provider.getHistoryStats(30);
+			expect(stats.periodDays).toBe(30);
+			expect(stats.daily).toHaveLength(30);
+			// Chronological, oldest first
+			expect(stats.daily[0].date < stats.daily[29].date).toBe(true);
+			// Daily buckets sum to the total
+			const summed = stats.daily.reduce(
+				(n, d) => n + d.powerLoss + d.streetlight + d.applianceDamage,
+				0
+			);
+			expect(summed).toBe(stats.totalReports);
+			// The 30-day history seed guarantees real content
+			expect(stats.totalReports).toBeGreaterThan(50);
+			expect(stats.verifiedEvents).toBeGreaterThan(0);
+			expect(stats.topAreas.length).toBeGreaterThan(3);
+			expect(stats.topAreas.length).toBeLessThanOrEqual(10);
+			// Descending by report count
+			for (let i = 1; i < stats.topAreas.length; i++) {
+				expect(stats.topAreas[i - 1].reports).toBeGreaterThanOrEqual(stats.topAreas[i].reports);
+			}
+			// Verified outages that closed produce a plausible median duration
+			expect(stats.medianOutageHours === null || stats.medianOutageHours > 0).toBe(true);
+		});
+
+		it('a shorter window contains no more than a longer one', async () => {
+			const week = await provider.getHistoryStats(7);
+			const month = await provider.getHistoryStats(30);
+			expect(week.daily).toHaveLength(7);
+			expect(week.totalReports).toBeLessThanOrEqual(month.totalReports);
+		});
+
+		it('history includes reports that have expired off the live map', async () => {
+			await provider.runMaintenance(); // expire everything stale
+			const publicReports = await provider.listPublicReports();
+			const stats = await provider.getHistoryStats(30);
+			expect(stats.totalReports).toBeGreaterThan(publicReports.length);
+		});
+	});
+
 	it('resolving an event resolves its open member reports', async () => {
 		const events = await provider.listOutageEvents();
 		const pinewood = events.find(

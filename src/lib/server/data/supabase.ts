@@ -16,6 +16,7 @@ import type {
 	AreaStat,
 	ContactMessage,
 	EventStatus,
+	HistoryStats,
 	IssueType,
 	NewReportInput,
 	Notice,
@@ -196,6 +197,14 @@ export class SupabaseProvider implements DataProvider {
 			byArea.set(key, stat);
 		}
 		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+	}
+
+	async getHistoryStats(days: number): Promise<HistoryStats> {
+		// Single round trip; the RPC's JSON shape mirrors HistoryStats
+		// (supabase/migrations/0009_history_stats.sql).
+		const { data, error } = await this.db.rpc('history_stats', { p_days: days });
+		if (error) throw new Error(`history_stats: ${error.message}`);
+		return data as HistoryStats;
 	}
 
 	async createReport(
