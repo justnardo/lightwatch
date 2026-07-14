@@ -190,6 +190,55 @@ describe('DemoProvider', () => {
 			expect(await provider.isFollowing('12425550007', 'Exuma', 'George Town')).toBe(true);
 		});
 
+		it('a moderator hold keeps a quiet cluster from expiring; release restores expiry', async () => {
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			const events = await provider.listOutageEvents();
+			const event = events.find((e) => e.area === 'Winton')!;
+			// Make it long-quiet so it would normally expire.
+			event.lastReportedAt = new Date(Date.now() - 20 * 3600_000).toISOString();
+
+			await provider.holdEvent(event.id, 24);
+			await provider.runMaintenance();
+			let after = (await provider.listOutageEvents()).find((e) => e.id === event.id)!;
+			expect(after.status).not.toBe('expired');
+			expect(after.heldUntil).not.toBeNull();
+
+			await provider.releaseHold(event.id);
+			await provider.runMaintenance();
+			after = (await provider.listOutageEvents()).find((e) => e.id === event.id)!;
+			expect(after.status).toBe('expired');
+		});
+
+		it('a moderator note with notify=true queues a moderator_update per follower', async () => {
+			await provider.followArea('12425559001', 'New Providence', 'Winton');
+			await provider.followArea('12425559002', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			const event = (await provider.listOutageEvents()).find((e) => e.area === 'Winton')!;
+
+			await provider.setModeratorNote(event.id, 'BPL crews on site, ETA this evening.', true);
+
+			const stored = (await provider.listOutageEvents()).find((e) => e.id === event.id)!;
+			expect(stored.moderatorNote).toBe('BPL crews on site, ETA this evening.');
+			const pending = await provider.takePendingAlerts(10);
+			const updates = pending.filter((a) => a.kind === 'moderator_update');
+			expect(updates).toHaveLength(2);
+			expect(updates[0].note).toBe('BPL crews on site, ETA this evening.');
+
+			// A second update sends again — moderator updates are not deduped.
+			await provider.setModeratorNote(event.id, 'Power restored on the east side.', true);
+			const second = (await provider.takePendingAlerts(10)).filter((a) => a.kind === 'moderator_update');
+			expect(second).toHaveLength(2);
+		});
+
+		it('a moderator note without notify does not alert anyone', async () => {
+			await provider.followArea('12425559003', 'New Providence', 'Winton');
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			const event = (await provider.listOutageEvents()).find((e) => e.area === 'Winton')!;
+			await provider.setModeratorNote(event.id, 'Internal note, no blast.', false);
+			const updates = (await provider.takePendingAlerts(10)).filter((a) => a.kind === 'moderator_update');
+			expect(updates).toHaveLength(0);
+		});
+
 		it('unfollowAll stops future alerts', async () => {
 			await provider.followArea('12425550005', 'New Providence', 'Winton');
 			await provider.unfollowAll('12425550005');

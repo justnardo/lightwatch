@@ -50,6 +50,9 @@ function makeEvent(overrides: Partial<OutageEvent> = {}): OutageEvent {
 		firstReportedAt: hoursAgo(1),
 		lastReportedAt: hoursAgo(1),
 		resolvedAt: null,
+		heldUntil: null,
+		moderatorNote: null,
+		moderatorNoteAt: null,
 		...overrides
 	};
 }
@@ -196,5 +199,23 @@ describe('expireStale', () => {
 		expect(freshResolved.status).toBe('resolved');
 		expect(oldResolvedEvent.status).toBe('expired');
 		expect(freshResolvedEvent.status).toBe('resolved');
+	});
+
+	it('a live moderator hold suspends expiry, and a lapsed one does not', () => {
+		const held = makeEvent({
+			status: 'active',
+			lastReportedAt: hoursAgo(20), // long past the 12h expire threshold
+			heldUntil: hoursAgo(-6) // 6h in the future
+		});
+		const lapsedHold = makeEvent({
+			status: 'active',
+			lastReportedAt: hoursAgo(20),
+			heldUntil: hoursAgo(1) // hold already expired
+		});
+
+		expireStale([], [held, lapsedHold], NOW);
+
+		expect(held.status).toBe('active'); // protected by the live hold
+		expect(lapsedHold.status).toBe('expired'); // hold lapsed → normal expiry
 	});
 });

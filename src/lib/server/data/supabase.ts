@@ -63,6 +63,9 @@ interface EventRow {
 	first_reported_at: string | null;
 	last_reported_at: string | null;
 	resolved_at: string | null;
+	held_until: string | null;
+	moderator_note: string | null;
+	moderator_note_at: string | null;
 }
 
 function rowToReport(row: ReportRow): Report {
@@ -118,7 +121,10 @@ function rowToEvent(row: EventRow): OutageEvent {
 		uniqueReporterCount: row.unique_reporter_count,
 		firstReportedAt: row.first_reported_at,
 		lastReportedAt: row.last_reported_at,
-		resolvedAt: row.resolved_at
+		resolvedAt: row.resolved_at,
+		heldUntil: row.held_until ?? null,
+		moderatorNote: row.moderator_note ?? null,
+		moderatorNoteAt: row.moderator_note_at ?? null
 	};
 }
 
@@ -539,6 +545,59 @@ export class SupabaseProvider implements DataProvider {
 		if (error) throw new Error(`listRecentAlerts: ${error.message}`);
 		return (data as AlertRow[]).map(rowToAlert);
 	}
+
+	async holdEvent(id: string, hours: number): Promise<void> {
+		const heldUntil = new Date(Date.now() + hours * 3600_000).toISOString();
+		const { error } = await this.db
+			.from('outage_events')
+			.update({ held_until: heldUntil })
+			.eq('id', id);
+		if (error) throw new Error(`holdEvent: ${error.message}`);
+	}
+
+	async releaseHold(id: string): Promise<void> {
+		const { error } = await this.db
+			.from('outage_events')
+			.update({ held_until: null })
+			.eq('id', id);
+		if (error) throw new Error(`releaseHold: ${error.message}`);
+	}
+
+	async setModeratorNote(id: string, note: string, notify: boolean): Promise<void> {
+		const trimmed = note.trim();
+		const value = trimmed.length > 0 ? trimmed : null;
+		const { data, error } = await this.db
+			.from('outage_events')
+			.update({
+				moderator_note: value,
+				moderator_note_at: value ? new Date().toISOString() : null
+			})
+			.eq('id', id)
+			.select('island, area, dominant_issue_type')
+			.single();
+		if (error) throw new Error(`setModeratorNote: ${error.message}`);
+		if (!notify || !value) return;
+
+		const evt = data as { island: string; area: string; dominant_issue_type: string | null };
+		const { data: followers, error: fErr } = await this.db
+			.from('area_followers')
+			.select('phone')
+			.eq('island', evt.island)
+			.eq('area', evt.area);
+		if (fErr) throw new Error(`setModeratorNote followers: ${fErr.message}`);
+		const rows = (followers as Array<{ phone: string }>).map((f) => ({
+			event_id: id,
+			phone: f.phone,
+			island: evt.island,
+			area: evt.area,
+			kind: 'moderator_update',
+			issue_type: evt.dominant_issue_type,
+			note: value
+		}));
+		if (rows.length === 0) return;
+		const { error: insErr } = await this.db.from('area_alerts').insert(rows);
+		if (insErr) throw new Error(`setModeratorNote enqueue: ${insErr.message}`);
+	}
 }
 
 interface AlertRow {
@@ -549,6 +608,7 @@ interface AlertRow {
 	area: string;
 	kind: string;
 	issue_type: string | null;
+	note: string | null;
 	created_at: string;
 	sent_at: string | null;
 }
@@ -562,6 +622,7 @@ function rowToAlert(row: AlertRow): AreaAlert {
 		area: row.area,
 		kind: row.kind as AreaAlert['kind'],
 		issueType: row.issue_type as IssueType | null,
+		note: row.note ?? null,
 		createdAt: row.created_at,
 		sentAt: row.sent_at
 	};

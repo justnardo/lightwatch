@@ -35,6 +35,7 @@ function makeAlert(kind: AreaAlert['kind']): AreaAlert {
 		area: 'Winton',
 		kind,
 		issueType: 'power_outage',
+		note: kind === 'moderator_update' ? 'Crews on site.' : null,
 		createdAt: new Date().toISOString(),
 		sentAt: null
 	};
@@ -53,6 +54,13 @@ describe('alertText', () => {
 		const text = alertText(makeAlert('possibly_restored'));
 		expect(text).toContain('1. Yes');
 		expect(text).toContain('2. No');
+	});
+
+	it('moderator_update relays the note text', () => {
+		const text = alertText(makeAlert('moderator_update'));
+		expect(text).toContain('Crews on site.');
+		expect(text).toContain('Winton');
+		expect(text).toContain('STOP');
 	});
 });
 

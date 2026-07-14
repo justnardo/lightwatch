@@ -34,19 +34,31 @@
 		return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 	}
 
+	function isHeld(e: OutageEvent): boolean {
+		return e.heldUntil !== null && new Date(e.heldUntil).getTime() > Date.now();
+	}
+
 	function eventPopup(e: OutageEvent): string {
 		const meta = EVENT_STATUS_META[e.status];
 		const type = e.dominantIssueType ? ISSUE_TYPES[e.dominantIssueType].label : 'Grid issue';
+		const held = isHeld(e)
+			? `<div style="margin-top:6px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:white;background:#f5a800">📌 Confirmed ongoing</div>`
+			: '';
+		const note = e.moderatorNote
+			? `<div style="margin-top:8px;padding:6px 8px;border-radius:8px;background:#fff7e6;border:1px solid #f5d78a;font-size:12px;color:#334155"><b>Moderator update:</b> ${escapeHtml(e.moderatorNote)}</div>`
+			: '';
 		return `
 			<div style="min-width:190px">
 				<div style="font-weight:800;color:#1b2a6b">${escapeHtml(e.area)}</div>
 				<div style="font-size:12px;color:#475569">${escapeHtml(e.island)}</div>
 				<div style="margin-top:6px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:white;background:${meta.color}">${meta.label}</div>
+				${held}
 				<div style="margin-top:6px;font-size:12px;color:#334155">
 					Mostly <b>${type}</b><br/>
 					${e.reportCount} report${e.reportCount === 1 ? '' : 's'} · ${e.uniqueReporterCount} reporter${e.uniqueReporterCount === 1 ? '' : 's'}<br/>
 					Last report ${timeAgo(e.lastReportedAt)}
 				</div>
+				${note}
 			</div>`;
 	}
 
@@ -75,6 +87,17 @@
 	function eventMarker(e: OutageEvent): { size: number; html: string; z: number } {
 		const gold = e.issueFamily === 'power_loss';
 		const familyColor = gold ? '#f5a800' : '#29abe2';
+
+		// A moderator "confirmed ongoing" hold takes visual precedence: solid,
+		// non-fading, with an outer ring so it stands out as moderator-verified.
+		if (isHeld(e)) {
+			const size = 24;
+			return {
+				size,
+				z: 600,
+				html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${familyColor};border:3px solid white;box-shadow:0 0 0 3px ${familyColor};box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-family:system-ui">📌</div>`
+			};
+		}
 
 		if (e.status === 'active') {
 			const size = Math.min(26 + e.uniqueReporterCount * 3, 46);
@@ -231,6 +254,10 @@
 					</button>
 				</div>
 				<ul class="space-y-1.5 text-[12px] text-slate-600">
+					<li class="flex items-center gap-2">
+						<span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gold-400 text-[8px] text-white shadow ring-2 ring-gold-400">📌</span>
+						<span><b class="text-navy-700">Confirmed ongoing</b> — moderator</span>
+					</li>
 					<li class="flex items-center gap-2">
 						<span class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-white bg-gold-400 text-[8px] font-extrabold text-white shadow ring-1 ring-gold-300">3</span>
 						<span><b class="text-navy-700">Verified outage</b> — 3+ reporters</span>

@@ -72,6 +72,15 @@ export interface OutageEvent {
 	firstReportedAt: string | null;
 	lastReportedAt: string | null;
 	resolvedAt: string | null;
+	/**
+	 * Moderator "confirmed ongoing" hold. While held_until is in the future,
+	 * auto-expiry/demotion is suspended and the cluster shows a distinct marker.
+	 * Time-boxed on purpose so a forgotten hold can't strand a cluster forever.
+	 */
+	heldUntil: string | null;
+	/** Latest moderator note shown on the cluster (public). */
+	moderatorNote: string | null;
+	moderatorNoteAt: string | null;
 }
 
 export interface AreaStat {
@@ -120,9 +129,9 @@ export interface AreaFollower {
 	createdAt: string;
 }
 
-export type AlertKind = 'verified' | 'possibly_restored' | 'resolved';
+export type AlertKind = 'verified' | 'possibly_restored' | 'resolved' | 'moderator_update';
 
-/** One outbound alert (event status transition × follower). */
+/** One outbound alert (status transition, or a moderator update, × follower). */
 export interface AreaAlert {
 	id: string;
 	eventId: string;
@@ -131,6 +140,8 @@ export interface AreaAlert {
 	area: string;
 	kind: AlertKind;
 	issueType: IssueType | null;
+	/** Only set for kind 'moderator_update' — the note text to relay. */
+	note: string | null;
 	createdAt: string;
 	/** null while waiting in the outbox; set when handed to the sender. */
 	sentAt: string | null;

@@ -100,6 +100,7 @@ export class DemoProvider implements DataProvider {
 					area: e.area,
 					kind,
 					issueType: e.dominantIssueType,
+					note: null,
 					createdAt: new Date().toISOString(),
 					sentAt: null
 				});
@@ -145,6 +146,44 @@ export class DemoProvider implements DataProvider {
 		return [...this.alerts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 	}
 
+	async holdEvent(id: string, hours: number): Promise<void> {
+		const event = this.events.find((e) => e.id === id);
+		if (!event) return;
+		event.heldUntil = new Date(Date.now() + hours * 3600_000).toISOString();
+	}
+
+	async releaseHold(id: string): Promise<void> {
+		const event = this.events.find((e) => e.id === id);
+		if (event) event.heldUntil = null;
+	}
+
+	async setModeratorNote(id: string, note: string, notify: boolean): Promise<void> {
+		const event = this.events.find((e) => e.id === id);
+		if (!event) return;
+		const trimmed = note.trim();
+		event.moderatorNote = trimmed.length > 0 ? trimmed : null;
+		event.moderatorNoteAt = trimmed.length > 0 ? new Date().toISOString() : null;
+		// Moderator updates are intentional and repeatable, so they bypass the
+		// per-(event,phone,kind) dedup that guards automatic status alerts.
+		if (notify && event.moderatorNote) {
+			for (const f of this.followers) {
+				if (f.island !== event.island || f.area !== event.area) continue;
+				this.alerts.push({
+					id: crypto.randomUUID(),
+					eventId: event.id,
+					phone: f.phone,
+					island: event.island,
+					area: event.area,
+					kind: 'moderator_update',
+					issueType: event.dominantIssueType,
+					note: event.moderatorNote,
+					createdAt: new Date().toISOString(),
+					sentAt: null
+				});
+			}
+		}
+	}
+
 	// ---- internal pipeline -------------------------------------------------
 
 	private membersOf(eventId: string): Report[] {
@@ -182,7 +221,10 @@ export class DemoProvider implements DataProvider {
 				uniqueReporterCount: 0,
 				firstReportedAt: report.createdAt,
 				lastReportedAt: report.createdAt,
-				resolvedAt: null
+				resolvedAt: null,
+				heldUntil: null,
+				moderatorNote: null,
+				moderatorNoteAt: null
 			};
 			this.events.push(event);
 		}

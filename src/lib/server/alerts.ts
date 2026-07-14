@@ -55,6 +55,11 @@ export function alertText(alert: AreaAlert): string {
 				`✅ LightWatch242 update for *${alert.area}*, ${alert.island}: ` +
 				`the outage has been marked restored.\n\n${STOP_LINE}`
 			);
+		case 'moderator_update':
+			return (
+				`📣 Update on the *${alert.area}*, ${alert.island} outage from LightWatch242:\n` +
+				`${alert.note ?? ''}\n\n${STOP_LINE}`
+			);
 	}
 }
 
