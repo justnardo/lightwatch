@@ -150,6 +150,13 @@ export class DemoProvider implements DataProvider {
 		const event = this.events.find((e) => e.id === id);
 		if (!event) return;
 		event.heldUntil = new Date(Date.now() + hours * 3600_000).toISOString();
+		// A hold asserts the outage is ongoing, so pull a terminal cluster back
+		// onto the map (the map hides expired events entirely) — this is the
+		// long-outage recovery case the tool exists for.
+		if (event.status === 'expired' || event.status === 'resolved') {
+			event.status = 'monitoring';
+			event.resolvedAt = null;
+		}
 	}
 
 	async releaseHold(id: string): Promise<void> {
@@ -368,6 +375,8 @@ export class DemoProvider implements DataProvider {
 		if (!event) return;
 		const before = this.statusSnapshot();
 		event.status = status;
+		// The outage is over — a "confirmed ongoing" hold no longer applies.
+		if (status === 'resolved' || status === 'expired') event.heldUntil = null;
 		if (status === 'resolved') {
 			event.resolvedAt = new Date().toISOString();
 			for (const member of this.membersOf(id)) {

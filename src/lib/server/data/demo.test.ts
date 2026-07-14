@@ -209,6 +209,27 @@ describe('DemoProvider', () => {
 			expect(after.status).toBe('expired');
 		});
 
+		it('holding an already-expired cluster revives it onto the map', async () => {
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			const event = (await provider.listOutageEvents()).find((e) => e.area === 'Winton')!;
+			// Force it expired (the long-quiet case), then hold it.
+			await provider.setEventStatus(event.id, 'expired');
+			await provider.holdEvent(event.id, 24);
+			const revived = (await provider.listOutageEvents()).find((e) => e.id === event.id)!;
+			expect(revived.status).not.toBe('expired'); // visible again
+			expect(revived.heldUntil).not.toBeNull();
+		});
+
+		it('resolving a held cluster clears the hold', async () => {
+			await provider.createReport({ ...winton, sessionId: 'a' });
+			const event = (await provider.listOutageEvents()).find((e) => e.area === 'Winton')!;
+			await provider.holdEvent(event.id, 24);
+			await provider.setEventStatus(event.id, 'resolved');
+			const resolved = (await provider.listOutageEvents()).find((e) => e.id === event.id)!;
+			expect(resolved.status).toBe('resolved');
+			expect(resolved.heldUntil).toBeNull(); // hold cleared — no lingering 📌
+		});
+
 		it('a moderator note with notify=true queues a moderator_update per follower', async () => {
 			await provider.followArea('12425559001', 'New Providence', 'Winton');
 			await provider.followArea('12425559002', 'New Providence', 'Winton');

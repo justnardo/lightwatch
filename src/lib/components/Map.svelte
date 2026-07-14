@@ -35,7 +35,11 @@
 	}
 
 	function isHeld(e: OutageEvent): boolean {
-		return e.heldUntil !== null && new Date(e.heldUntil).getTime() > Date.now();
+		// Only an open outage can be "confirmed ongoing" — never a resolved or
+		// expired one, even if a hold timestamp lingers.
+		const open =
+			e.status === 'active' || e.status === 'monitoring' || e.status === 'possibly_restored';
+		return open && e.heldUntil !== null && new Date(e.heldUntil).getTime() > Date.now();
 	}
 
 	function eventPopup(e: OutageEvent): string {

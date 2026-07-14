@@ -299,6 +299,8 @@ export class SupabaseProvider implements DataProvider {
 	async setEventStatus(id: string, status: EventStatus): Promise<void> {
 		const patch: Record<string, unknown> = { status };
 		if (status === 'resolved') patch.resolved_at = new Date().toISOString();
+		// The outage is over — clear any "confirmed ongoing" hold.
+		if (status === 'resolved' || status === 'expired') patch.held_until = null;
 		const { error } = await this.db.from('outage_events').update(patch).eq('id', id);
 		if (error) throw new Error(`setEventStatus: ${error.message}`);
 		if (status === 'resolved') {
@@ -548,10 +550,21 @@ export class SupabaseProvider implements DataProvider {
 
 	async holdEvent(id: string, hours: number): Promise<void> {
 		const heldUntil = new Date(Date.now() + hours * 3600_000).toISOString();
-		const { error } = await this.db
+		const { data, error: readErr } = await this.db
 			.from('outage_events')
-			.update({ held_until: heldUntil })
-			.eq('id', id);
+			.select('status')
+			.eq('id', id)
+			.single();
+		if (readErr) throw new Error(`holdEvent: ${readErr.message}`);
+		const patch: Record<string, unknown> = { held_until: heldUntil };
+		// A hold asserts the outage is ongoing, so revive a terminal cluster —
+		// the map hides expired events, so a hold alone wouldn't show it.
+		const status = (data as { status: string } | null)?.status;
+		if (status === 'expired' || status === 'resolved') {
+			patch.status = 'monitoring';
+			patch.resolved_at = null;
+		}
+		const { error } = await this.db.from('outage_events').update(patch).eq('id', id);
 		if (error) throw new Error(`holdEvent: ${error.message}`);
 	}
 
