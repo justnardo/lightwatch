@@ -27,19 +27,21 @@ begin
     and expires_at < now()
     and is_hidden = false;
 
-  -- A cluster with nothing fresh for 6h drops to possibly_restored.
-  update outage_events
-  set status = 'possibly_restored'
-  where status in ('active','monitoring')
-    and coalesce(last_reported_at, created_at) < (now() - interval '6 hours');
-
   -- Any open cluster (including possibly_restored) with no fresh reports for
   -- 12h is treated as over and leaves the map. THIS is the transition 0003
-  -- was missing.
+  -- was missing. Run before the 6h demote so a >12h-quiet event expires in a
+  -- single write instead of being demoted then expired in the same pass.
   update outage_events
   set status = 'expired'
   where status in ('active','monitoring','possibly_restored')
     and coalesce(last_reported_at, created_at) < (now() - interval '12 hours');
+
+  -- A cluster with nothing fresh for 6h (but under 12h) drops to
+  -- possibly_restored.
+  update outage_events
+  set status = 'possibly_restored'
+  where status in ('active','monitoring')
+    and coalesce(last_reported_at, created_at) < (now() - interval '6 hours');
 
   -- Resolved/restored markers stay visible for 6h, then leave the map.
   update reports
