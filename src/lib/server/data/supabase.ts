@@ -277,8 +277,31 @@ export class SupabaseProvider implements DataProvider {
 		return (data as ReportRow[]).map(rowToReport);
 	}
 
+	async listReportsSince(sinceIso: string): Promise<Report[]> {
+		// Paged so exports are not capped by the moderation queue's 500-row
+		// limit (or PostgREST's per-request max-rows).
+		const PAGE = 1000;
+		const MAX_ROWS = 20_000;
+		const rows: ReportRow[] = [];
+		for (let from = 0; from < MAX_ROWS; from += PAGE) {
+			const { data, error } = await this.db
+				.from('reports')
+				.select('*')
+				.gte('created_at', sinceIso)
+				.order('created_at', { ascending: false })
+				.range(from, from + PAGE - 1);
+			if (error) throw new Error(`listReportsSince: ${error.message}`);
+			rows.push(...(data as ReportRow[]));
+			if ((data as ReportRow[]).length < PAGE) break;
+		}
+		return rows.map(rowToReport);
+	}
+
 	async getAdminAnalytics(days: number): Promise<AdminAnalytics> {
-		const since = new Date(Date.now() - days * 86_400_000).toISOString();
+		// Calendar-aligned UTC window, same as history_stats, so the KPI
+		// tiles and by-channel counts shown together sum to the same total.
+		const todayStart = new Date().setUTCHours(0, 0, 0, 0);
+		const since = new Date(todayStart - (days - 1) * 86_400_000).toISOString();
 
 		const { data: reportRows, error } = await this.db
 			.from('reports')

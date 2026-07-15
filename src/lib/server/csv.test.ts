@@ -21,6 +21,11 @@ describe('csvField', () => {
 		expect(csvField('-cmd')).toBe("'-cmd");
 		expect(csvField('@SUM(A1)')).toBe("'@SUM(A1)");
 	});
+
+	it('leaves negative numbers machine-readable (Bahamas longitudes)', () => {
+		expect(csvField(-77.297)).toBe('-77.297');
+		expect(csvField(25.011)).toBe('25.011');
+	});
 });
 
 describe('toCsv', () => {

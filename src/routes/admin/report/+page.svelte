@@ -90,7 +90,7 @@
 				LightWatch242 · last {stats.periodDays} days
 			</div>
 			<div class="text-[11px] text-slate-400">
-				Generated {new Date(data.generatedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+				Generated {new Date(data.generatedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Nassau' })}
 			</div>
 		</div>
 	</header>

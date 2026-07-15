@@ -20,12 +20,13 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 
 	const requested = Number(url.searchParams.get('days'));
 	const days = (PERIODS as readonly number[]).includes(requested) ? requested : 30;
-	const since = Date.now() - days * 86_400_000;
+	// Calendar-aligned UTC window, same as the analytics/history stats, so
+	// the CSV row count matches the numbers on the dashboard and report.
+	const todayStart = new Date().setUTCHours(0, 0, 0, 0);
+	const since = new Date(todayStart - (days - 1) * 86_400_000).toISOString();
 
 	const provider = await getProvider();
-	const reports = (await provider.listAdminReports()).filter(
-		(r) => new Date(r.createdAt).getTime() >= since
-	);
+	const reports = await provider.listReportsSince(since);
 
 	const csv = toCsv(
 		[

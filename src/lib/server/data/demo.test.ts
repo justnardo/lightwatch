@@ -341,6 +341,18 @@ describe('DemoProvider', () => {
 		expect(analytics.alertsPending).toBe(0);
 	});
 
+	it('listReportsSince returns every in-window report, newest first', async () => {
+		const all = await provider.listAdminReports();
+		const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+		const windowed = await provider.listReportsSince(since);
+		expect(windowed.length).toBe(all.filter((r) => r.createdAt >= since).length);
+		for (let i = 1; i < windowed.length; i++) {
+			expect(windowed[i - 1].createdAt >= windowed[i].createdAt).toBe(true);
+		}
+		// Not the flagged-first moderation ordering — pure recency for exports
+		expect(windowed.every((r) => r.createdAt >= since)).toBe(true);
+	});
+
 	it('resolving an event resolves its open member reports', async () => {
 		const events = await provider.listOutageEvents();
 		const pinewood = events.find(

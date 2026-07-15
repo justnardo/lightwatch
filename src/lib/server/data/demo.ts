@@ -435,8 +435,18 @@ export class DemoProvider implements DataProvider {
 		});
 	}
 
+	async listReportsSince(sinceIso: string): Promise<Report[]> {
+		const since = new Date(sinceIso).getTime();
+		return this.reports
+			.filter((r) => new Date(r.createdAt).getTime() >= since)
+			.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
 	async getAdminAnalytics(days: number): Promise<AdminAnalytics> {
-		const since = Date.now() - days * 86_400_000;
+		// Calendar-aligned UTC window, same as getHistoryStats, so the KPI
+		// tiles and by-channel counts shown together sum to the same total.
+		const todayStart = new Date().setUTCHours(0, 0, 0, 0);
+		const since = todayStart - (days - 1) * 86_400_000;
 		const inPeriod = this.reports.filter((r) => new Date(r.createdAt).getTime() >= since);
 
 		const sourceCounts = new Map<Report['source'], number>();

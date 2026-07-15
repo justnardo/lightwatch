@@ -11,6 +11,9 @@
 
 export function csvField(value: unknown): string {
 	if (value === null || value === undefined) return '';
+	// Numbers can't carry a formula and must stay machine-readable — a
+	// negative longitude like -77.297 would otherwise get the quote prefix.
+	if (typeof value === 'number') return String(value);
 	let s = String(value);
 	if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
 	if (/[",\n\r]/.test(s)) s = `"${s.replaceAll('"', '""')}"`;
