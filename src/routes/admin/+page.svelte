@@ -8,7 +8,16 @@
 
 	let { data, form } = $props();
 
-	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices' | 'alerts'>('queue');
+	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices' | 'alerts' | 'analytics'>(
+		'queue'
+	);
+
+	const SOURCE_LABEL: Record<string, string> = {
+		whatsapp: 'WhatsApp',
+		web: 'Web form',
+		admin: 'Admin',
+		api: 'API'
+	};
 
 	const flaggedCount = $derived(
 		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
@@ -161,6 +170,14 @@
 				{#if pendingAlertCount > 0}
 					<span class="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white">{pendingAlertCount}</span>
 				{/if}
+			</button>
+			<button
+				class="rounded-full px-4 py-1.5 text-sm font-bold {tab === 'analytics'
+					? 'bg-navy-700 text-white'
+					: 'bg-slate-100 text-slate-600 hover:bg-slate-200'}"
+				onclick={() => (tab = 'analytics')}
+			>
+				📈 Analytics
 			</button>
 		</div>
 
@@ -535,6 +552,119 @@
 					</div>
 				{/each}
 			</div>
+		{:else if tab === 'analytics'}
+			{@const maxSource = Math.max(1, ...data.analytics.bySource.map((s) => s.count))}
+			<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+				<p class="text-sm text-slate-500">Last 30 days of community activity.</p>
+				<div class="flex flex-wrap items-center gap-2">
+					<a
+						href="/admin/report?days=30"
+						target="_blank"
+						rel="noopener"
+						class="rounded-xl bg-gold-400 px-4 py-2 text-sm font-extrabold text-navy-900 hover:bg-gold-300"
+					>
+						🖨 Printable report
+					</a>
+					<div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200">
+						<span class="pl-2 text-xs font-bold text-slate-500">CSV</span>
+						{#each [7, 30, 90] as d (d)}
+							<a
+								href="/admin/export?days={d}"
+								class="rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-navy-700 ring-1 ring-slate-200 hover:bg-navy-50"
+								download
+							>
+								{d}d
+							</a>
+						{/each}
+					</div>
+				</div>
+			</div>
+
+			<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-navy-800 tabular-nums">{data.history.totalReports}</div>
+					<div class="text-xs font-semibold text-slate-500">reports</div>
+				</div>
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-gold-600 tabular-nums">{data.history.verifiedEvents}</div>
+					<div class="text-xs font-semibold text-slate-500">verified outages</div>
+				</div>
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-navy-800 tabular-nums">{data.history.areasAffected}</div>
+					<div class="text-xs font-semibold text-slate-500">areas affected</div>
+				</div>
+				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+					<div class="text-2xl font-extrabold text-navy-800 tabular-nums">{data.analytics.followers}</div>
+					<div class="text-xs font-semibold text-slate-500">area followers</div>
+				</div>
+			</div>
+
+			<div class="mt-3 grid gap-3 md:grid-cols-2">
+				<div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+					<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+						Reports by channel
+					</h2>
+					<div class="mt-3 space-y-2.5">
+						{#each data.analytics.bySource as s (s.source)}
+							<div class="flex items-center gap-2">
+								<span class="w-20 shrink-0 text-xs font-semibold text-slate-600">
+									{SOURCE_LABEL[s.source] ?? s.source}
+								</span>
+								<div class="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+									<div
+										class="h-full rounded-full bg-navy-600"
+										style="width:{(s.count / maxSource) * 100}%"
+									></div>
+								</div>
+								<span class="w-9 text-right text-xs font-bold text-navy-800 tabular-nums">{s.count}</span>
+							</div>
+						{:else}
+							<p class="text-sm text-slate-400">No reports in this period.</p>
+						{/each}
+					</div>
+				</div>
+				<div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+					<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+						Moderation &amp; alerts
+					</h2>
+					<dl class="mt-3 space-y-2 text-sm">
+						<div class="flex items-center justify-between">
+							<dt class="text-slate-600">Flagged reports</dt>
+							<dd class="font-bold text-navy-800 tabular-nums">{data.analytics.flagged}</dd>
+						</div>
+						<div class="flex items-center justify-between">
+							<dt class="text-slate-600">Hidden reports</dt>
+							<dd class="font-bold text-navy-800 tabular-nums">{data.analytics.hidden}</dd>
+						</div>
+						<div class="flex items-center justify-between">
+							<dt class="text-slate-600">WhatsApp alerts delivered</dt>
+							<dd class="font-bold text-navy-800 tabular-nums">{data.analytics.alertsSent}</dd>
+						</div>
+						<div class="flex items-center justify-between">
+							<dt class="text-slate-600">Alerts pending</dt>
+							<dd class="font-bold tabular-nums {data.analytics.alertsPending > 0 ? 'text-amber-600' : 'text-navy-800'}">
+								{data.analytics.alertsPending}
+							</dd>
+						</div>
+						<div class="flex items-center justify-between">
+							<dt class="text-slate-600">Median verified outage</dt>
+							<dd class="font-bold text-navy-800 tabular-nums">
+								{data.history.medianOutageHours === null
+									? '—'
+									: `~${data.history.medianOutageHours < 24
+											? data.history.medianOutageHours.toFixed(1) + ' h'
+											: (data.history.medianOutageHours / 24).toFixed(1) + ' days'}`}
+							</dd>
+						</div>
+					</dl>
+				</div>
+			</div>
+
+			<p class="mt-3 text-[11px] text-slate-400">
+				CSV exports contain no personal data: no session ids or phone numbers, coordinates rounded
+				to ~110 m, and descriptions already have phone numbers redacted. The printable report opens
+				in a new tab — use your browser's Print → Save as PDF.
+			</p>
 		{:else if tab === 'alerts'}
 			<div class="mt-4 grid gap-3 sm:grid-cols-3">
 				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">

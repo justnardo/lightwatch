@@ -9,6 +9,7 @@
 
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord, VERIFY_THRESHOLD } from '$lib/constants';
 import type {
+	AdminAnalytics,
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
@@ -432,6 +433,37 @@ export class DemoProvider implements DataProvider {
 			if (a.isFlagged !== b.isFlagged) return a.isFlagged ? -1 : 1;
 			return b.createdAt.localeCompare(a.createdAt);
 		});
+	}
+
+	async getAdminAnalytics(days: number): Promise<AdminAnalytics> {
+		const since = Date.now() - days * 86_400_000;
+		const inPeriod = this.reports.filter((r) => new Date(r.createdAt).getTime() >= since);
+
+		const sourceCounts = new Map<Report['source'], number>();
+		let flagged = 0;
+		let hidden = 0;
+		for (const r of inPeriod) {
+			sourceCounts.set(r.source, (sourceCounts.get(r.source) ?? 0) + 1);
+			if (r.isFlagged) flagged += 1;
+			if (r.isHidden) hidden += 1;
+		}
+
+		const alertsSent = this.alerts.filter(
+			(a) => a.sentAt !== null && new Date(a.createdAt).getTime() >= since
+		).length;
+		const alertsPending = this.alerts.filter((a) => a.sentAt === null).length;
+
+		return {
+			periodDays: days,
+			bySource: [...sourceCounts.entries()]
+				.map(([source, count]) => ({ source, count }))
+				.sort((a, b) => b.count - a.count),
+			flagged,
+			hidden,
+			followers: this.followers.length,
+			alertsSent,
+			alertsPending
+		};
 	}
 
 	private touchEventOf(report: Report): void {

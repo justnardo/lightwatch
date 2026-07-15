@@ -172,6 +172,20 @@ export interface HistoryStats {
 	}>;
 }
 
+/** Admin-only operational analytics over the last N days. */
+export interface AdminAnalytics {
+	periodDays: number;
+	/** Report counts by submission channel, descending. */
+	bySource: Array<{ source: ReportSource; count: number }>;
+	flagged: number;
+	hidden: number;
+	/** Current follower total (not windowed). */
+	followers: number;
+	/** Alerts delivered in the period / waiting right now. */
+	alertsSent: number;
+	alertsPending: number;
+}
+
 export interface NewReportInput {
 	sessionId: string;
 	source: ReportSource;

@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
+	AdminAnalytics,
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
@@ -274,6 +275,51 @@ export class SupabaseProvider implements DataProvider {
 			.limit(500);
 		if (error) throw new Error(`listAdminReports: ${error.message}`);
 		return (data as ReportRow[]).map(rowToReport);
+	}
+
+	async getAdminAnalytics(days: number): Promise<AdminAnalytics> {
+		const since = new Date(Date.now() - days * 86_400_000).toISOString();
+
+		const { data: reportRows, error } = await this.db
+			.from('reports')
+			.select('source, is_flagged, is_hidden')
+			.gte('created_at', since)
+			.limit(5000);
+		if (error) throw new Error(`getAdminAnalytics reports: ${error.message}`);
+
+		const sourceCounts = new Map<string, number>();
+		let flagged = 0;
+		let hidden = 0;
+		for (const r of reportRows as Array<{ source: string; is_flagged: boolean; is_hidden: boolean }>) {
+			sourceCounts.set(r.source, (sourceCounts.get(r.source) ?? 0) + 1);
+			if (r.is_flagged) flagged += 1;
+			if (r.is_hidden) hidden += 1;
+		}
+
+		const [followers, sent, pending] = await Promise.all([
+			this.db.from('area_followers').select('id', { count: 'exact', head: true }),
+			this.db
+				.from('area_alerts')
+				.select('id', { count: 'exact', head: true })
+				.not('sent_at', 'is', null)
+				.gte('created_at', since),
+			this.db.from('area_alerts').select('id', { count: 'exact', head: true }).is('sent_at', null)
+		]);
+		if (followers.error) throw new Error(`getAdminAnalytics followers: ${followers.error.message}`);
+		if (sent.error) throw new Error(`getAdminAnalytics alerts sent: ${sent.error.message}`);
+		if (pending.error) throw new Error(`getAdminAnalytics alerts pending: ${pending.error.message}`);
+
+		return {
+			periodDays: days,
+			bySource: [...sourceCounts.entries()]
+				.map(([source, count]) => ({ source: source as AdminAnalytics['bySource'][number]['source'], count }))
+				.sort((a, b) => b.count - a.count),
+			flagged,
+			hidden,
+			followers: followers.count ?? 0,
+			alertsSent: sent.count ?? 0,
+			alertsPending: pending.count ?? 0
+		};
 	}
 
 	private async recomputeEventOf(reportId: string): Promise<void> {
