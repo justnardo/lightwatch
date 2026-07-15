@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
 import type {
+	AdminAnalytics,
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
@@ -274,6 +275,74 @@ export class SupabaseProvider implements DataProvider {
 			.limit(500);
 		if (error) throw new Error(`listAdminReports: ${error.message}`);
 		return (data as ReportRow[]).map(rowToReport);
+	}
+
+	async listReportsSince(sinceIso: string): Promise<Report[]> {
+		// Paged so exports are not capped by the moderation queue's 500-row
+		// limit (or PostgREST's per-request max-rows).
+		const PAGE = 1000;
+		const MAX_ROWS = 20_000;
+		const rows: ReportRow[] = [];
+		for (let from = 0; from < MAX_ROWS; from += PAGE) {
+			const { data, error } = await this.db
+				.from('reports')
+				.select('*')
+				.gte('created_at', sinceIso)
+				.order('created_at', { ascending: false })
+				.range(from, from + PAGE - 1);
+			if (error) throw new Error(`listReportsSince: ${error.message}`);
+			rows.push(...(data as ReportRow[]));
+			if ((data as ReportRow[]).length < PAGE) break;
+		}
+		return rows.map(rowToReport);
+	}
+
+	async getAdminAnalytics(days: number): Promise<AdminAnalytics> {
+		// Calendar-aligned UTC window, same as history_stats, so the KPI
+		// tiles and by-channel counts shown together sum to the same total.
+		const todayStart = new Date().setUTCHours(0, 0, 0, 0);
+		const since = new Date(todayStart - (days - 1) * 86_400_000).toISOString();
+
+		const { data: reportRows, error } = await this.db
+			.from('reports')
+			.select('source, is_flagged, is_hidden')
+			.gte('created_at', since)
+			.limit(5000);
+		if (error) throw new Error(`getAdminAnalytics reports: ${error.message}`);
+
+		const sourceCounts = new Map<string, number>();
+		let flagged = 0;
+		let hidden = 0;
+		for (const r of reportRows as Array<{ source: string; is_flagged: boolean; is_hidden: boolean }>) {
+			sourceCounts.set(r.source, (sourceCounts.get(r.source) ?? 0) + 1);
+			if (r.is_flagged) flagged += 1;
+			if (r.is_hidden) hidden += 1;
+		}
+
+		const [followers, sent, pending] = await Promise.all([
+			this.db.from('area_followers').select('id', { count: 'exact', head: true }),
+			this.db
+				.from('area_alerts')
+				.select('id', { count: 'exact', head: true })
+				.not('sent_at', 'is', null)
+				.gte('created_at', since),
+			this.db.from('area_alerts').select('id', { count: 'exact', head: true }).is('sent_at', null)
+		]);
+		if (followers.error) throw new Error(`getAdminAnalytics followers: ${followers.error.message}`);
+		if (sent.error) throw new Error(`getAdminAnalytics alerts sent: ${sent.error.message}`);
+		if (pending.error) throw new Error(`getAdminAnalytics alerts pending: ${pending.error.message}`);
+
+		return {
+			periodDays: days,
+			bySource: [...sourceCounts.entries()]
+				.map(([source, count]) => ({ source: source as AdminAnalytics['bySource'][number]['source'], count }))
+				.sort((a, b) => b.count - a.count),
+			flagged,
+			hidden,
+			followers: followers.count ?? 0,
+			alertsSent: sent.count ?? 0,
+			alertsPending: pending.count ?? 0
+		};
 	}
 
 	private async recomputeEventOf(reportId: string): Promise<void> {

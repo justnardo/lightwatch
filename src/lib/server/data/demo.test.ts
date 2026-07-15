@@ -312,6 +312,47 @@ describe('DemoProvider', () => {
 		});
 	});
 
+	it('admin analytics counts sources, moderation state, and alert delivery', async () => {
+		await provider.followArea('12425550100', 'New Providence', 'Winton');
+		const winton = {
+			source: 'web' as const,
+			issueType: 'power_outage' as const,
+			island: 'New Providence',
+			area: 'Winton'
+		};
+		await provider.createReport({ ...winton, sessionId: 'a' });
+		await provider.createReport({ ...winton, sessionId: 'b' });
+		await provider.createReport({ ...winton, sessionId: 'c' }); // verifies → queues alert
+		const { report } = await provider.createReport({ ...winton, sessionId: 'd' });
+		await provider.setReportFlagged(report.id, true);
+		await provider.takePendingAlerts(10); // deliver the verified alert
+
+		const analytics = await provider.getAdminAnalytics(30);
+		expect(analytics.periodDays).toBe(30);
+		const total = analytics.bySource.reduce((n, s) => n + s.count, 0);
+		expect(total).toBeGreaterThan(0);
+		// Sorted descending
+		for (let i = 1; i < analytics.bySource.length; i++) {
+			expect(analytics.bySource[i - 1].count).toBeGreaterThanOrEqual(analytics.bySource[i].count);
+		}
+		expect(analytics.flagged).toBeGreaterThanOrEqual(1);
+		expect(analytics.followers).toBe(1);
+		expect(analytics.alertsSent).toBeGreaterThanOrEqual(1);
+		expect(analytics.alertsPending).toBe(0);
+	});
+
+	it('listReportsSince returns every in-window report, newest first', async () => {
+		const all = await provider.listAdminReports();
+		const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+		const windowed = await provider.listReportsSince(since);
+		expect(windowed.length).toBe(all.filter((r) => r.createdAt >= since).length);
+		for (let i = 1; i < windowed.length; i++) {
+			expect(windowed[i - 1].createdAt >= windowed[i].createdAt).toBe(true);
+		}
+		// Not the flagged-first moderation ordering — pure recency for exports
+		expect(windowed.every((r) => r.createdAt >= since)).toBe(true);
+	});
+
 	it('resolving an event resolves its open member reports', async () => {
 		const events = await provider.listOutageEvents();
 		const pinewood = events.find(

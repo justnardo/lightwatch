@@ -11,6 +11,7 @@
 import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import type {
+	AdminAnalytics,
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
@@ -44,6 +45,10 @@ export interface DataProvider {
 
 	/** Admin surfaces — exact coordinates, hidden/flagged included. */
 	listAdminReports(): Promise<Report[]>;
+	/** Every report created at/after `sinceIso` (for exports; not page-capped). */
+	listReportsSince(sinceIso: string): Promise<Report[]>;
+	/** Admin-only operational analytics over the last N days. */
+	getAdminAnalytics(days: number): Promise<AdminAnalytics>;
 	setReportStatus(id: string, status: ReportStatus): Promise<void>;
 	setReportHidden(id: string, hidden: boolean): Promise<void>;
 	setReportFlagged(id: string, flagged: boolean): Promise<void>;

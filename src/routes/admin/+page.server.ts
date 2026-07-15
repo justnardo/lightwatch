@@ -15,14 +15,17 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	}
 	const provider = await getProvider();
 	await provider.runMaintenance();
-	const [reports, events, messages, notices, followers, alerts] = await Promise.all([
-		provider.listAdminReports(),
-		provider.listOutageEvents(),
-		provider.listContactMessages(),
-		provider.listAllNotices(),
-		provider.listFollowers(),
-		provider.listRecentAlerts(100)
-	]);
+	const [reports, events, messages, notices, followers, alerts, history, analytics] =
+		await Promise.all([
+			provider.listAdminReports(),
+			provider.listOutageEvents(),
+			provider.listContactMessages(),
+			provider.listAllNotices(),
+			provider.listFollowers(),
+			provider.listRecentAlerts(100),
+			provider.getHistoryStats(30),
+			provider.getAdminAnalytics(30)
+		]);
 	return {
 		authed: true as const,
 		reports,
@@ -31,6 +34,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		notices,
 		followers,
 		alerts,
+		history,
+		analytics,
 		mode: provider.mode
 	};
 };
