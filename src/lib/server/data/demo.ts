@@ -296,10 +296,11 @@ export class DemoProvider implements DataProvider {
 			(r) => !r.isHidden && new Date(r.createdAt).getTime() >= since
 		);
 
-		// Daily buckets, zero-filled oldest → today.
+		// Daily buckets, zero-filled oldest → today, keyed from the same
+		// day-aligned anchor as the window so keys and filter can't diverge.
 		const byDay = new Map<string, { powerLoss: number; streetlight: number; applianceDamage: number }>();
 		for (let i = days - 1; i >= 0; i--) {
-			byDay.set(new Date(now - i * 86_400_000).toISOString().slice(0, 10), {
+			byDay.set(new Date(todayStart - i * 86_400_000).toISOString().slice(0, 10), {
 				powerLoss: 0,
 				streetlight: 0,
 				applianceDamage: 0

@@ -60,6 +60,7 @@ ver as (
   select * from outage_events
   where first_reported_at is not null
     and first_reported_at >= (select since from bounds)
+    -- Keep in sync with VERIFY_THRESHOLD in src/lib/constants.ts
     and unique_reporter_count >= 3
 ),
 med as (
