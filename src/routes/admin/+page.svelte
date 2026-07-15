@@ -26,8 +26,38 @@
 	const ALERT_KIND_META: Record<string, { label: string; classes: string }> = {
 		verified: { label: 'Verified', classes: 'bg-gold-100 text-gold-700' },
 		possibly_restored: { label: 'Restore check', classes: 'bg-sky-100 text-sky-700' },
-		resolved: { label: 'Resolved', classes: 'bg-green-100 text-green-700' }
+		resolved: { label: 'Resolved', classes: 'bg-green-100 text-green-700' },
+		moderator_update: { label: 'Mod update', classes: 'bg-navy-50 text-navy-700' }
 	};
+
+	// Pagination — the queue and cluster lists can run to hundreds of rows
+	// during a big event; pages are clamped so a shrinking list (e.g. after a
+	// refresh) can never point past the end.
+	const QUEUE_PAGE_SIZE = 25;
+	const CLUSTER_PAGE_SIZE = 12;
+	let queuePage = $state(0);
+	let clusterPage = $state(0);
+	const queuePageCount = $derived(
+		data.authed ? Math.max(1, Math.ceil(data.reports.length / QUEUE_PAGE_SIZE)) : 1
+	);
+	const clusterPageCount = $derived(
+		data.authed ? Math.max(1, Math.ceil(data.events.length / CLUSTER_PAGE_SIZE)) : 1
+	);
+	const queuePageSafe = $derived(Math.min(queuePage, queuePageCount - 1));
+	const clusterPageSafe = $derived(Math.min(clusterPage, clusterPageCount - 1));
+	const pagedReports = $derived(
+		data.authed
+			? data.reports.slice(queuePageSafe * QUEUE_PAGE_SIZE, (queuePageSafe + 1) * QUEUE_PAGE_SIZE)
+			: []
+	);
+	const pagedEvents = $derived(
+		data.authed
+			? data.events.slice(
+					clusterPageSafe * CLUSTER_PAGE_SIZE,
+					(clusterPageSafe + 1) * CLUSTER_PAGE_SIZE
+				)
+			: []
+	);
 </script>
 
 <svelte:head>
@@ -134,6 +164,41 @@
 			</button>
 		</div>
 
+		{#snippet pager(
+			page: number,
+			pageCount: number,
+			total: number,
+			size: number,
+			go: (n: number) => void
+		)}
+			{#if pageCount > 1}
+				<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+					<span class="text-xs text-slate-400 tabular-nums">
+						{page * size + 1}–{Math.min((page + 1) * size, total)} of {total}
+					</span>
+					<div class="flex items-center gap-1.5">
+						<button
+							class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-slate-100"
+							disabled={page === 0}
+							onclick={() => go(page - 1)}
+						>
+							← Prev
+						</button>
+						<span class="px-1 text-xs font-semibold text-slate-500 tabular-nums">
+							{page + 1} / {pageCount}
+						</span>
+						<button
+							class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-slate-100"
+							disabled={page >= pageCount - 1}
+							onclick={() => go(page + 1)}
+						>
+							Next →
+						</button>
+					</div>
+				</div>
+			{/if}
+		{/snippet}
+
 		{#if tab === 'queue'}
 			{#snippet reportActions(report: Report)}
 				{#if report.status === 'reported'}
@@ -167,7 +232,7 @@
 
 			<!-- Mobile: card list -->
 			<div class="mt-4 space-y-3 md:hidden">
-				{#each data.reports as report (report.id)}
+				{#each pagedReports as report (report.id)}
 					{@const meta = REPORT_STATUS_META[report.status]}
 					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 {report.isHidden ? 'opacity-40' : ''} {report.isFlagged && !report.isHidden ? 'bg-red-50/50' : ''}">
 						<div class="flex items-start justify-between gap-2">
@@ -218,7 +283,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each data.reports as report (report.id)}
+						{#each pagedReports as report (report.id)}
 							{@const meta = REPORT_STATUS_META[report.status]}
 							<tr class="border-t border-slate-50 {report.isHidden ? 'opacity-40' : ''} {report.isFlagged && !report.isHidden ? 'bg-red-50/50' : ''}">
 								<td class="px-4 py-2.5">
@@ -268,9 +333,10 @@
 					</tbody>
 				</table>
 			</div>
+			{@render pager(queuePageSafe, queuePageCount, data.reports.length, QUEUE_PAGE_SIZE, (n) => (queuePage = n))}
 		{:else if tab === 'clusters'}
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				{#each data.events as event (event.id)}
+				{#each pagedEvents as event (event.id)}
 					{@const meta = EVENT_STATUS_META[event.status]}
 					{@const isHeld = event.heldUntil != null && new Date(event.heldUntil).getTime() > Date.now()}
 					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 {isHeld ? 'ring-2 ring-gold-300' : 'ring-slate-100'}">
@@ -367,6 +433,7 @@
 					</div>
 				{/each}
 			</div>
+			{@render pager(clusterPageSafe, clusterPageCount, data.events.length, CLUSTER_PAGE_SIZE, (n) => (clusterPage = n))}
 		{:else if tab === 'messages'}
 			{#if data.messages.length === 0}
 				<p class="mt-8 text-center text-sm text-slate-400">No contact messages yet.</p>

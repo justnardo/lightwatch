@@ -285,12 +285,13 @@ export function buildHistorySeedReports(now: Date): Report[] {
 			const reporters = 1 + Math.floor(rand() * 5); // 1–5 distinct reporters
 			const startHoursAgo = day * 24 + rand() * 14; // some hour of that day
 			for (let p = 0; p < reporters; p++) {
-				seq += 1;
 				const created = new Date(
 					now.getTime() - (startHoursAgo - p * (0.3 + rand() * 0.8)) * 3600_000
 				);
+				// Index-derived id: deterministic across provider instantiations,
+				// unlike the module-level seq counter.
 				reports.push({
-					id: `hist-${seq}`,
+					id: `hist-${day}-${i}-${p}`,
 					sessionId: `hist-session-d${day}i${i}p${p}`,
 					source: rand() < 0.6 ? 'whatsapp' : 'web',
 					issueType,
