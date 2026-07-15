@@ -28,8 +28,8 @@
 				unverified report with an approximate location.
 			</li>
 			<li>
-				<strong>2. Neighbours confirm it</strong> — related symptoms (outage, flickering, low
-				voltage) in the same area count together as one signal.
+				<strong>2. Neighbours confirm it</strong> — related symptoms (outage, power going on &
+				off, flickering, low voltage) in the same area count together as one signal.
 			</li>
 			<li>
 				<strong>3. The cluster verifies</strong> — once <strong>3 or more different people</strong>

@@ -10,7 +10,11 @@
 		},
 		{
 			q: 'How does a report become a "verified outage"?',
-			a: 'When 3 or more different people report the same kind of issue (for power problems: outage, flickering, or low voltage all count together) in the same area within a few hours, the area is promoted to a verified cluster and pulses on the map. One person submitting many times still counts as one reporter, so clusters can\'t be faked.'
+			a: 'When 3 or more different people report the same kind of issue (for power problems: outage, power going on & off, flickering, or low voltage all count together) in the same area within a few hours, the area is promoted to a verified cluster and pulses on the map. One person submitting many times still counts as one reporter, so clusters can\'t be faked.'
+		},
+		{
+			q: 'The power keeps going off and coming back on — which type do I pick?',
+			a: 'Pick "Power Going On & Off". Use "Power Outage" when the power is off and staying off, and "Flickering Power" when the power stays on but the lights dim or pulse. On-and-off cycling is worth reporting even if the power is on right now — repeated cuts are hard on fridges, ACs, and electronics, and your report helps show the pattern in your area. Either way it counts toward the same cluster as your neighbours\' outage reports.'
 		},
 		{
 			q: 'I live on a Family Island — can I report too?',

@@ -57,7 +57,7 @@ describe('WhatsApp state machine', () => {
 	});
 
 	it('accepts island names typed as text', async () => {
-		await walk(provider, ['hello', 'Grand Bahama', 'Freeport', '4', 'skip']);
+		await walk(provider, ['hello', 'Grand Bahama', 'Freeport', '5', 'skip']);
 		const admin = await provider.listAdminReports();
 		const waReport = admin.find((r) => r.sessionId === `wa:${PHONE}`);
 		expect(waReport?.island).toBe('Grand Bahama');
@@ -121,9 +121,10 @@ describe('WhatsApp state machine', () => {
 	it('re-prompts on invalid menu input without losing progress', async () => {
 		const replies = await walk(provider, ['start', '1', 'Carmichael', '99']);
 		expect(replies.at(-1)).toMatch(/reply with a number|choose one of/i);
-		// Still mid-flow: a valid answer continues from the same step.
+		// Still mid-flow: a valid answer continues from the same step
+		// ('2' now selects power_cycling, so the cycling-phrased question follows).
 		const next = await handleInbound(provider, PHONE, '2');
-		expect(next.text).toMatch(/still off|restored/i);
+		expect(next.text).toMatch(/still going off and on/i);
 	});
 
 	it('cancel resets the conversation', async () => {
@@ -157,7 +158,26 @@ describe('WhatsApp state machine', () => {
 	});
 
 	it('streetlight reports skip the "still off" question', async () => {
-		const replies = await walk(provider, ['hi', '1', 'Fox Hill', '4']);
+		const replies = await walk(provider, ['hi', '1', 'Fox Hill', '5']);
 		expect(replies.at(-1)).toMatch(/photo or note|skip/i);
+	});
+
+	it('power cycling asks whether it is still happening, and "steady now" is noted', async () => {
+		const replies = await walk(provider, [
+			'hi',
+			'1',
+			'Carmichael',
+			'2', // issue: power going on & off
+			'2', // steady now
+			'Went off and on four times, then held'
+		]);
+		expect(replies.at(-3)).toMatch(/still going off and on/i);
+		expect(replies.at(-1)).toMatch(/added to LightWatch/i);
+
+		const admin = await provider.listAdminReports();
+		const waReport = admin.find((r) => r.sessionId === `wa:${PHONE}`);
+		expect(waReport?.issueType).toBe('power_cycling');
+		expect(waReport?.issueFamily).toBe('power_loss');
+		expect(waReport?.description).toBe('[Power steady now] Went off and on four times, then held');
 	});
 });

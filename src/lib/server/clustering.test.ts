@@ -70,6 +70,12 @@ describe('assignToEvent', () => {
 		expect(assignToEvent(lowVoltage, [event], NOW)?.id).toBe(event.id);
 	});
 
+	it('groups on-and-off cycling with outage reports of the same event', () => {
+		const event = makeEvent({ dominantIssueType: 'power_outage' });
+		const cycling = makeReport({ issueType: 'power_cycling' });
+		expect(assignToEvent(cycling, [event], NOW)?.id).toBe(event.id);
+	});
+
 	it('keeps streetlight reports out of power-loss events', () => {
 		const event = makeEvent({ issueFamily: 'power_loss' });
 		const streetlight = makeReport({

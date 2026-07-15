@@ -124,7 +124,9 @@
 	function buildDescription(): string | null {
 		const restoredNote =
 			!stillOut && issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'
-				? '[Power restored] '
+				? issueType === 'power_cycling'
+					? '[Power steady now] '
+					: '[Power restored] '
 				: '';
 		const text = (restoredNote + description.trim()).trim();
 		return text.length > 0 ? text : null;
@@ -426,8 +428,12 @@
 
 		<!-- Status -->
 		{#if issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'}
-			<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">Is the power still out?</h2>
-			<div class="flex gap-2" role="group" aria-label="Is the power still out?">
+			{@const stillOutQuestion =
+				issueType === 'power_cycling'
+					? 'Is the power still going on and off?'
+					: 'Is the power still out?'}
+			<h2 class="mt-5 mb-2 text-sm font-bold text-navy-700">{stillOutQuestion}</h2>
+			<div class="flex gap-2" role="group" aria-label={stillOutQuestion}>
 				<button
 					aria-pressed={stillOut}
 					class="flex-1 rounded-xl border-2 px-3 py-2.5 text-sm font-bold transition-all {stillOut
@@ -435,7 +441,7 @@
 						: 'border-slate-200 bg-white text-slate-500'}"
 					onclick={() => (stillOut = true)}
 				>
-					Yes, still out
+					{issueType === 'power_cycling' ? 'Yes, still happening' : 'Yes, still out'}
 				</button>
 				<button
 					aria-pressed={!stillOut}
@@ -444,7 +450,7 @@
 						: 'border-slate-200 bg-white text-slate-500'}"
 					onclick={() => (stillOut = false)}
 				>
-					It just came back
+					{issueType === 'power_cycling' ? "It's steady now" : 'It just came back'}
 				</button>
 			</div>
 		{/if}

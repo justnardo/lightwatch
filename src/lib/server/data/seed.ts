@@ -78,6 +78,14 @@ export function buildSeedReports(now: Date): Report[] {
 		},
 		{
 			area: 'Pinewood Gardens',
+			issueType: 'power_cycling',
+			hoursAgo: 0.6,
+			reporter: 'pw5',
+			description: 'Current keeps cutting off and coming right back, fridge clicking',
+			jitter: [0.002, 0.002]
+		},
+		{
+			area: 'Pinewood Gardens',
 			issueType: 'power_outage',
 			hoursAgo: 0.4,
 			reporter: 'pw4',
@@ -268,7 +276,13 @@ export function buildHistorySeedReports(now: Date): Report[] {
 		{ island: 'Eleuthera', area: 'Governor’s Harbour' },
 		{ island: 'Andros', area: 'Fresh Creek' }
 	] as const;
-	const powerTypes = ['power_outage', 'power_outage', 'flickering_power', 'low_voltage'] as const;
+	const powerTypes = [
+		'power_outage',
+		'power_outage',
+		'power_cycling',
+		'flickering_power',
+		'low_voltage'
+	] as const;
 
 	const reports: Report[] = [];
 	// Day 3 → 30 back (the recent-activity seed covers the last ~48h).

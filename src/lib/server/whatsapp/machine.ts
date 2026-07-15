@@ -29,6 +29,7 @@ export interface WaReply {
 
 const ISSUE_MENU_ORDER: IssueType[] = [
 	'power_outage',
+	'power_cycling',
 	'flickering_power',
 	'low_voltage',
 	'broken_streetlight',
@@ -76,6 +77,17 @@ function isSkip(text: string): boolean {
 	return /^(skip|no|none|nothing)$/i.test(text.trim());
 }
 
+/**
+ * "Is it over?" prompt for the still_out step. Cycling power is mostly ON
+ * between cuts, so asking "is the power still off?" reads wrong — ask whether
+ * the on/off cycling is still happening instead.
+ */
+function stillOutMenu(issueType: IssueType): string {
+	return issueType === 'power_cycling'
+		? 'Is the power still going off and on?\n1. Yes, still happening\n2. Steady now\n3. Not sure'
+		: 'Is the power still off?\n1. Yes, still off\n2. Restored now\n3. Not sure';
+}
+
 async function fileReport(
 	provider: DataProvider,
 	phone: string,
@@ -86,7 +98,7 @@ async function fileReport(
 	const area = draft.area as string;
 	const restored = draft.stillOut === false;
 	const noteParts: string[] = [];
-	if (restored) noteParts.push('[Power restored]');
+	if (restored) noteParts.push(issueType === 'power_cycling' ? '[Power steady now]' : '[Power restored]');
 	if (typeof draft.note === 'string' && draft.note.length > 0) noteParts.push(draft.note);
 
 	const { event } = await provider.createReport({
@@ -213,9 +225,7 @@ export async function handleInbound(
 				};
 			}
 			await advance('still_out', { issueType });
-			return {
-				text: 'Is the power still off?\n1. Yes, still off\n2. Restored now\n3. Not sure'
-			};
+			return { text: stillOutMenu(issueType) };
 		}
 
 		case 'still_out': {
@@ -223,7 +233,7 @@ export async function handleInbound(
 			if (![1, 2, 3].includes(n)) {
 				await advance('still_out');
 				return {
-					text: 'Please choose one of:\n1. Yes, still off\n2. Restored now\n3. Not sure'
+					text: `Please reply with a number.\n\n${stillOutMenu(session.draftReport.issueType as IssueType)}`
 				};
 			}
 			await advance('note', { stillOut: n !== 2 });

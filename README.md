@@ -11,7 +11,7 @@
 
 ---
 
-LightWatch242 lets Bahamians report power outages, flickering power, low voltage, broken
+LightWatch242 lets Bahamians report power outages, power going on & off, flickering power, low voltage, broken
 streetlights, grid issues, and outage-related appliance damage — via **WhatsApp** or the **web** —
 and see it all on a live public map. When **3 or more different people** report the same kind of
 issue in the same area, it becomes a pulsing **verified outage cluster**.
@@ -23,7 +23,7 @@ issue in the same area, it becomes a pulsing **verified outage cluster**.
 
 - 🗺️ **Live public map** — pulsing verified clusters, approximate single-report pins, live stats,
   power/streetlight filters, 30-second auto-refresh
-- ⚡ **Web report form** — 6 issue types, optional device location (rounded on-device to ~110 m for
+- ⚡ **Web report form** — 7 issue types, optional device location (rounded on-device to ~110 m for
   privacy), photo upload, WhatsApp share link after submitting
 - 💬 **WhatsApp reporting** — menu-driven state machine (island → area → issue → status → note),
   ready to plug into the WhatsApp Cloud API; fully testable locally without any Meta account
@@ -106,7 +106,7 @@ to the server console — so you can develop and test the entire flow offline.
 
 - **Every write goes through the server.** Clients never hold privileged keys; validation,
   de-duplication, and rate limiting live in one place.
-- **Clustering groups by issue *family*** (`power_loss` collapses outage/flickering/low-voltage/grid
+- **Clustering groups by issue *family*** (`power_loss` collapses outage/cycling/flickering/low-voltage/grid
   into one signal; streetlights cluster separately) and **verifies by distinct reporters** — one
   person submitting ten times is still one reporter.
 - **Appliance damage never forms clusters** — it links to an overlapping verified power-loss event,

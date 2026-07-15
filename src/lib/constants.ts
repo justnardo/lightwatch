@@ -29,6 +29,7 @@ export const NASSAU_CENTER: [number, number] = [25.0443, -77.3504];
 export const ISSUE_TYPES: Record<IssueType, { label: string; icon: string; family: IssueFamily }> =
 	{
 		power_outage: { label: 'Power Outage', icon: '⚡', family: 'power_loss' },
+		power_cycling: { label: 'Power Going On & Off', icon: '🔁', family: 'power_loss' },
 		flickering_power: { label: 'Flickering Power', icon: '💡', family: 'power_loss' },
 		low_voltage: { label: 'Low Voltage', icon: '🪫', family: 'power_loss' },
 		broken_streetlight: { label: 'Broken Streetlight', icon: '🔦', family: 'streetlight' },

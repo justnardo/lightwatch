@@ -9,6 +9,7 @@
 
 export type IssueType =
 	| 'power_outage'
+	| 'power_cycling'
 	| 'flickering_power'
 	| 'low_voltage'
 	| 'broken_streetlight'

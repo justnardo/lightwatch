@@ -16,6 +16,11 @@ export const ISSUE_ICON_SVG: Record<IssueType, string> = {
 	// Lightning bolt
 	power_outage: svg('<path d="M13 2 5 13.5h5.5L10 22l8-11.5h-5.5L13 2z" fill="currentColor" stroke="none"/>'),
 
+	// Small bolt inside circling arrows — power repeatedly cutting off and back on
+	power_cycling: svg(
+		'<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 2.8V7h-4.2"/><path d="M12.9 7.5 9.7 12.4h2.6l-1.2 4.1 3.2-4.9h-2.6l1.2-4.1z" fill="currentColor" stroke="none"/>'
+	),
+
 	// Bulb with flicker rays
 	flickering_power: svg(
 		'<path d="M9.5 17.5v-1.6c0-.8-.4-1.5-1-2.2a5.5 5.5 0 1 1 7 0c-.6.7-1 1.4-1 2.2v1.6"/><path d="M9.5 20.5h5"/><path d="M2.5 7l1.8 1"/><path d="M21.5 7l-1.8 1"/><path d="M12 1v1.5" stroke-dasharray="0.1 2.4"/>'
