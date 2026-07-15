@@ -2,6 +2,7 @@
 	import { browser } from '$app/environment';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
+	import LegendItems from '$lib/components/LegendItems.svelte';
 	import Map from '$lib/components/Map.svelte';
 	import NoticeTicker from '$lib/components/NoticeTicker.svelte';
 	import { EVENT_STATUS_META } from '$lib/constants';
@@ -118,12 +119,6 @@
 		{ key: 'streetlight', label: '🔦 Streetlights' }
 	] as const;
 
-	const legend = [
-		{ size: 'h-4 w-4', color: '#f5a800', label: 'Verified outage cluster (3+ reporters) — pulses live' },
-		{ size: 'h-3.5 w-3.5', color: '#29abe2', label: 'Streetlight cluster / multiple reports' },
-		{ size: 'h-2.5 w-2.5', color: '#f5a800', label: 'Single report (location approximate)' },
-		{ size: 'h-3.5 w-3.5', color: '#16a34a', label: 'Resolved' }
-	];
 </script>
 
 <svelte:head>
@@ -299,17 +294,9 @@
 						<path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
 					</svg>
 				</summary>
-				<ul class="mt-2.5 space-y-1.5 text-xs text-slate-600">
-					{#each legend as item (item.label)}
-						<li class="flex items-center gap-2">
-							<span
-								class="inline-block {item.size} shrink-0 rounded-full border-2 border-white shadow"
-								style="background:{item.color}"
-							></span>
-							{item.label}
-						</li>
-					{/each}
-				</ul>
+				<div class="mt-2.5">
+					<LegendItems />
+				</div>
 				<p class="mt-2.5 text-[11px] leading-relaxed text-slate-400">
 					Locations are rounded to protect privacy. A cluster becomes “verified” when 3 or more
 					different people report the same kind of issue in the same area.
