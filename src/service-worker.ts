@@ -33,6 +33,42 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+// Area alerts arrive as push messages with {title, body, url, tag} payloads
+// (see $lib/server/push.ts). `tag` collapses repeat updates for the same
+// outage event into one notification instead of stacking.
+sw.addEventListener('push', (event) => {
+	let data: { title?: string; body?: string; url?: string; tag?: string } = {};
+	try {
+		data = event.data?.json() ?? {};
+	} catch {
+		// non-JSON push (shouldn't happen) — show a generic notification
+	}
+	event.waitUntil(
+		sw.registration.showNotification(data.title ?? 'LightWatch242', {
+			body: data.body ?? 'New outage update for an area you follow.',
+			icon: '/icon-192.png',
+			badge: '/icon-192.png',
+			tag: data.tag,
+			data: { url: data.url ?? '/' }
+		})
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const url = (event.notification.data as { url?: string })?.url ?? '/';
+	event.waitUntil(
+		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+			const existing = windows[0];
+			if (existing) {
+				await existing.navigate(url);
+				return existing.focus();
+			}
+			return sw.clients.openWindow(url);
+		})
+	);
+});
+
 sw.addEventListener('fetch', (event) => {
 	const { request } = event;
 	if (request.method !== 'GET') return;

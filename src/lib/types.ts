@@ -120,7 +120,19 @@ export interface Notice {
 	createdAt: string;
 }
 
-/** A WhatsApp number following an area for outage alerts. */
+/**
+ * Serialized browser push subscription (PushSubscription.toJSON()).
+ * Stored keyed by a hash of the endpoint; the matching area follower row
+ * uses the synthetic phone `push:<id>` so push devices ride the same
+ * alert outbox as WhatsApp followers.
+ */
+export interface PushSubscriptionJson {
+	endpoint: string;
+	expirationTime?: number | null;
+	keys: { p256dh: string; auth: string };
+}
+
+/** A WhatsApp number (or `push:<id>` device) following an area for outage alerts. */
 export interface AreaFollower {
 	id: string;
 	phone: string;

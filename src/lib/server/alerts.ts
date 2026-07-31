@@ -16,6 +16,7 @@
 
 import type { AlertKind, AreaAlert, EventStatus } from '$lib/types';
 import type { DataProvider } from './data/provider';
+import { PUSH_PHONE_PREFIX, sendPushAlert } from './push';
 
 /**
  * Which alert (if any) a status change triggers. Mirrors the
@@ -71,17 +72,25 @@ export function alertText(alert: AreaAlert): string {
  */
 export async function drainAlerts(
 	provider: DataProvider,
-	send: (phone: string, text: string) => Promise<void>
+	send: (phone: string, text: string) => Promise<void>,
+	sendPush: (provider: DataProvider, alert: AreaAlert) => Promise<void> = sendPushAlert
 ): Promise<number> {
 	const pending = await provider.takePendingAlerts(50);
 	for (const alert of pending) {
+		// `push:` followers are browsers, not WhatsApp numbers — route them to
+		// web push, and skip the WhatsApp-only reply mechanics below.
+		const isPushDevice = alert.phone.startsWith(PUSH_PHONE_PREFIX);
 		try {
-			await send(alert.phone, alertText(alert));
+			if (isPushDevice) {
+				await sendPush(provider, alert);
+			} else {
+				await send(alert.phone, alertText(alert));
+			}
 		} catch (err) {
 			console.error(`[alerts] send to ${alert.phone} failed:`, err);
 			continue;
 		}
-		if (alert.kind === 'possibly_restored') {
+		if (!isPushDevice && alert.kind === 'possibly_restored') {
 			const existing = await provider.getWhatsAppSession(alert.phone);
 			if (!existing) {
 				await provider.saveWhatsAppSession({

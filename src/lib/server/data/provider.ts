@@ -21,6 +21,7 @@ import type {
 	NewReportInput,
 	Notice,
 	OutageEvent,
+	PushSubscriptionJson,
 	PublicReport,
 	Report,
 	ReportStatus,
@@ -72,10 +73,16 @@ export interface DataProvider {
 	saveWhatsAppSession(session: WhatsAppSession): Promise<void>;
 	clearWhatsAppSession(phone: string): Promise<void>;
 
-	/** Area alerts — "follow my area" over WhatsApp. */
+	/** Area alerts — "follow my area" over WhatsApp or web push. */
 	followArea(phone: string, island: string, area: string): Promise<void>;
 	unfollowAll(phone: string): Promise<void>;
+	unfollowAreaByPhone(phone: string, island: string, area: string): Promise<void>;
 	isFollowing(phone: string, island: string, area: string): Promise<boolean>;
+
+	/** Web-push subscriptions, keyed by an endpoint hash (see $lib/server/push). */
+	savePushSubscription(id: string, subscription: PushSubscriptionJson): Promise<void>;
+	getPushSubscription(id: string): Promise<PushSubscriptionJson | null>;
+	deletePushSubscription(id: string): Promise<void>;
 	/** Dequeue up to `limit` unsent alerts, marking them sent. */
 	takePendingAlerts(limit: number): Promise<AreaAlert[]>;
 

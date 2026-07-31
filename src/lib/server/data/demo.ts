@@ -20,6 +20,7 @@ import type {
 	Notice,
 	OutageEvent,
 	PublicReport,
+	PushSubscriptionJson,
 	Report,
 	ReportStatus,
 	WhatsAppSession
@@ -77,6 +78,7 @@ export class DemoProvider implements DataProvider {
 	// ---- area alerts ---------------------------------------------------------
 
 	private followers: AreaFollower[] = [];
+	private pushSubscriptions = new Map<string, PushSubscriptionJson>();
 	/** Full alert history; sentAt === null means still waiting in the outbox. */
 	private alerts: AreaAlert[] = [];
 	/** At-most-once per (event, phone, kind), even if statuses flap. */
@@ -127,8 +129,26 @@ export class DemoProvider implements DataProvider {
 		this.followers = this.followers.filter((f) => f.phone !== phone);
 	}
 
+	async unfollowAreaByPhone(phone: string, island: string, area: string): Promise<void> {
+		this.followers = this.followers.filter(
+			(f) => !(f.phone === phone && f.island === island && f.area === area)
+		);
+	}
+
 	async isFollowing(phone: string, island: string, area: string): Promise<boolean> {
 		return this.followers.some((f) => f.phone === phone && f.island === island && f.area === area);
+	}
+
+	async savePushSubscription(id: string, subscription: PushSubscriptionJson): Promise<void> {
+		this.pushSubscriptions.set(id, subscription);
+	}
+
+	async getPushSubscription(id: string): Promise<PushSubscriptionJson | null> {
+		return this.pushSubscriptions.get(id) ?? null;
+	}
+
+	async deletePushSubscription(id: string): Promise<void> {
+		this.pushSubscriptions.delete(id);
 	}
 
 	async takePendingAlerts(limit: number): Promise<AreaAlert[]> {
