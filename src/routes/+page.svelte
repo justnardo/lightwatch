@@ -9,6 +9,7 @@
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
 	import { EVENT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
+	import { areaPath } from '$lib/slug';
 	import type { Notice, OutageEvent, PublicReport } from '$lib/types';
 
 	let { data } = $props();
@@ -246,12 +247,16 @@
 							style="border-color:{meta.color}"
 						>
 							<div class="flex items-center justify-between gap-2">
-								<span class="flex items-center gap-1.5 truncate text-sm font-bold text-navy-800">
+								<a
+									href={areaPath(event.island, event.area)}
+									class="flex items-center gap-1.5 truncate text-sm font-bold text-navy-800 hover:underline"
+									title="Open the live status page for {event.area}"
+								>
 									{#if event.dominantIssueType}
 										<IssueIcon type={event.dominantIssueType} class="shrink-0 text-slate-400" />
 									{/if}
 									{event.area}
-								</span>
+								</a>
 								<span
 									class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
 									style="background:{meta.color}"

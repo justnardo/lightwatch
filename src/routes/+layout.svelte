@@ -18,6 +18,7 @@
 
 	const links = [
 		{ href: '/', label: 'Live Map' },
+		{ href: '/outage', label: 'Areas' },
 		{ href: '/dashboard', label: 'Dashboard' },
 		{ href: '/history', label: 'History' },
 		{ href: '/faq', label: 'FAQ' },
@@ -168,6 +169,7 @@
 				<ul class="space-y-1.5 text-navy-200">
 					<li><a href="/" class="hover:text-gold-300">Live outage map</a></li>
 					<li><a href="/report" class="hover:text-gold-300">Report an issue</a></li>
+					<li><a href="/outage" class="hover:text-gold-300">Outages by area</a></li>
 					<li><a href="/dashboard" class="hover:text-gold-300">Community dashboard</a></li>
 					<li><a href="/faq" class="hover:text-gold-300">FAQ</a></li>
 					<li><a href="/contact" class="hover:text-gold-300">Contact us</a></li>

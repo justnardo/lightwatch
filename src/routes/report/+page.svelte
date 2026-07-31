@@ -17,14 +17,21 @@
 		roundCoord
 	} from '$lib/constants';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
+	import { areaPath } from '$lib/slug';
 	import type { IssueType, OutageEvent } from '$lib/types';
+	import { page } from '$app/state';
 
 	type Step = 'form' | 'sending' | 'done';
 
+	// Area pages deep-link here with ?island=&area= so the form arrives
+	// pre-filled. Unknown island values are ignored rather than trusted.
+	const prefillIsland = page.url.searchParams.get('island') ?? '';
+	const prefillArea = page.url.searchParams.get('area') ?? '';
+
 	let step = $state<Step>('form');
 	let issueType = $state<IssueType | null>(null);
-	let island = $state('');
-	let area = $state('');
+	let island = $state((ISLANDS as readonly string[]).includes(prefillIsland) ? prefillIsland : '');
+	let area = $state(prefillArea.slice(0, 80));
 	let stillOut = $state(true);
 	let description = $state('');
 	let photoDataUrl = $state<string | null>(null);
@@ -297,11 +304,18 @@
 			<div class="mt-5 grid gap-2">
 				<ShareButtons
 					text={shareText}
+					path={areaPath(island, area)}
 					whatsappLabel="Share on WhatsApp — help your area get verified"
 				/>
 				<a
-					href="/"
+					href={areaPath(island, area)}
 					class="rounded-xl bg-navy-700 px-4 py-3 text-sm font-bold text-white hover:bg-navy-600"
+				>
+					View the live status page for {area}
+				</a>
+				<a
+					href="/"
+					class="rounded-xl bg-white px-4 py-3 text-sm font-bold text-navy-700 ring-1 ring-navy-200 hover:bg-navy-50"
 				>
 					View the live map
 				</a>

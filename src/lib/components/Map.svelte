@@ -10,6 +10,7 @@
 	import LegendItems from '$lib/components/LegendItems.svelte';
 	import { timeAgo } from '$lib/format';
 	import { ISSUE_ICON_SVG } from '$lib/icons';
+	import { areaPath } from '$lib/slug';
 	import type { OutageEvent, PublicReport } from '$lib/types';
 
 	let {
@@ -64,6 +65,7 @@
 					Last report ${timeAgo(e.lastReportedAt)}
 				</div>
 				${note}
+				<a href="${areaPath(e.island, e.area)}" style="display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:#1b2a6b">View area page →</a>
 			</div>`;
 	}
 

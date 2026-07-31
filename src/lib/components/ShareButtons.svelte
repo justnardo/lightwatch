@@ -7,10 +7,13 @@
 	// a per-channel utm_source so shares are measurable.
 	let {
 		text,
+		path = '/',
 		whatsappLabel = 'Share on WhatsApp',
 		compact = false
 	}: {
 		text: string;
+		/** Site path the share links back to (default: the live map). */
+		path?: string;
 		whatsappLabel?: string;
 		compact?: boolean;
 	} = $props();
@@ -19,7 +22,7 @@
 	let copied = $state(false);
 
 	async function nativeShare(): Promise<void> {
-		const url = shareBackUrl(origin, 'native');
+		const url = shareBackUrl(origin, 'native', path);
 		if (navigator.share) {
 			try {
 				await navigator.share({ title: 'LightWatch242', text, url });
@@ -58,7 +61,7 @@
 {#if compact}
 	<div class="flex items-center gap-1.5">
 		<a
-			href={whatsappShareHref(text, shareBackUrl(origin, 'whatsapp'))}
+			href={whatsappShareHref(text, shareBackUrl(origin, 'whatsapp', path))}
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Share on WhatsApp"
@@ -67,7 +70,7 @@
 			{@render whatsappIcon('h-3.5 w-3.5')} WhatsApp
 		</a>
 		<a
-			href={facebookShareHref(shareBackUrl(origin, 'facebook'))}
+			href={facebookShareHref(shareBackUrl(origin, 'facebook', path))}
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Share on Facebook"
@@ -86,7 +89,7 @@
 {:else}
 	<div class="grid gap-2">
 		<a
-			href={whatsappShareHref(text, shareBackUrl(origin, 'whatsapp'))}
+			href={whatsappShareHref(text, shareBackUrl(origin, 'whatsapp', path))}
 			target="_blank"
 			rel="noopener noreferrer"
 			class="flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-bold text-white hover:opacity-90"
@@ -96,7 +99,7 @@
 		</a>
 		<div class="grid grid-cols-2 gap-2">
 			<a
-				href={facebookShareHref(shareBackUrl(origin, 'facebook'))}
+				href={facebookShareHref(shareBackUrl(origin, 'facebook', path))}
 				target="_blank"
 				rel="noopener noreferrer"
 				class="flex items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-4 py-3 text-sm font-bold text-white hover:opacity-90"
