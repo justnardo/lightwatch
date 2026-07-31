@@ -8,6 +8,9 @@ export interface AreaLink {
 	/** Most urgent live event status for the area, if any. */
 	status: EventStatus | null;
 	totalReports: number;
+	/** Unique reporters on the area's most urgent live event. */
+	reporters: number;
+	lastReportedAt: string | null;
 }
 
 /**
@@ -35,7 +38,12 @@ export const load: PageServerLoad = async () => {
 		let areas = byIsland.get(island);
 		if (!areas) byIsland.set(island, (areas = new Map()));
 		let link = areas.get(area);
-		if (!link) areas.set(area, (link = { area, status: null, totalReports: 0 }));
+		if (!link) {
+			areas.set(
+				area,
+				(link = { area, status: null, totalReports: 0, reporters: 0, lastReportedAt: null })
+			);
+		}
 		return link;
 	};
 
@@ -46,6 +54,8 @@ export const load: PageServerLoad = async () => {
 		const link = entry(e.island, e.area);
 		if (link.status === null || statusRank[e.status] < statusRank[link.status]) {
 			link.status = e.status;
+			link.reporters = e.uniqueReporterCount;
+			link.lastReportedAt = e.lastReportedAt;
 		}
 	}
 
