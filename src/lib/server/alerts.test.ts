@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DemoProvider } from './data/demo';
 import { alertKindFor, alertText, drainAlerts } from './alerts';
+import { pushPayload } from './push';
 import type { AreaAlert, EventStatus } from '$lib/types';
 
 describe('alertKindFor', () => {
@@ -64,6 +65,22 @@ describe('alertText', () => {
 	});
 });
 
+describe('pushPayload', () => {
+	it('links every notification to the area page with utm tagging', () => {
+		for (const kind of ['verified', 'possibly_restored', 'resolved', 'moderator_update'] as const) {
+			const payload = pushPayload(makeAlert(kind));
+			expect(payload.url).toContain('/outage/new-providence/winton');
+			expect(payload.url).toContain('utm_source=push');
+			expect(payload.tag).toBe('lw-e1');
+			expect(payload.title.length).toBeGreaterThan(0);
+		}
+	});
+
+	it('moderator_update carries the note as the body', () => {
+		expect(pushPayload(makeAlert('moderator_update')).body).toBe('Crews on site.');
+	});
+});
+
 describe('drainAlerts', () => {
 	const winton = {
 		source: 'web' as const,
@@ -92,6 +109,45 @@ describe('drainAlerts', () => {
 		expect(sent[0].phone).toBe('12425550010');
 		expect(sent[0].text).toContain('VERIFIED');
 		expect(await drainAlerts(provider, send)).toBe(0);
+	});
+
+	it('routes push: followers to the push sender and never to WhatsApp', async () => {
+		const provider = new DemoProvider();
+		await provider.followArea('12425550020', 'New Providence', 'Winton');
+		await provider.followArea('push:abc123', 'New Providence', 'Winton');
+		await verifiedWintonCluster(provider);
+
+		const waSent: string[] = [];
+		const pushSent: AreaAlert[] = [];
+		const sent = await drainAlerts(
+			provider,
+			async (phone) => void waSent.push(phone),
+			async (_p, alert) => void pushSent.push(alert)
+		);
+
+		expect(sent).toBe(2);
+		expect(waSent).toEqual(['12425550020']);
+		expect(pushSent).toHaveLength(1);
+		expect(pushSent[0].phone).toBe('push:abc123');
+		expect(pushSent[0].kind).toBe('verified');
+	});
+
+	it('never arms a WhatsApp confirm_restore session for a push device', async () => {
+		const provider = new DemoProvider();
+		await provider.followArea('push:def456', 'New Providence', 'Winton');
+		const eventId = await verifiedWintonCluster(provider);
+		await drainAlerts(provider, async () => {}, async () => {}); // consume 'verified'
+
+		const events = await provider.listOutageEvents();
+		events.find((e) => e.id === eventId)!.lastReportedAt = new Date(
+			Date.now() - 7 * 3600_000
+		).toISOString();
+		await provider.runMaintenance();
+
+		const pushSent: AreaAlert[] = [];
+		await drainAlerts(provider, async () => {}, async (_p, alert) => void pushSent.push(alert));
+		expect(pushSent[0]?.kind).toBe('possibly_restored');
+		expect(await provider.getWhatsAppSession('push:def456')).toBeNull();
 	});
 
 	it('arms a confirm_restore session for possibly_restored, without clobbering a live conversation', async () => {

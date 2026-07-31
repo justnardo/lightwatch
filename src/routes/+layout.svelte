@@ -97,7 +97,6 @@
 						{link.label}
 					</a>
 				{/each}
-				<InstallPrompt class="ml-1" />
 				<a
 					href="/report"
 					class="ml-2 rounded-lg bg-gold-400 px-4 py-1.5 text-sm font-bold text-navy-900 shadow-sm transition-colors hover:bg-gold-300"
@@ -143,7 +142,6 @@
 				>
 					⚡ Report an Issue
 				</a>
-				<InstallPrompt class="mb-2 w-full" />
 			</div>
 		{/if}
 	</header>
@@ -151,6 +149,8 @@
 	<main id="main" class="flex-1">
 		{@render children()}
 	</main>
+
+	<InstallPrompt />
 
 	<footer class="border-t border-navy-100 bg-navy-900 text-navy-100">
 		<div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:grid-cols-3">

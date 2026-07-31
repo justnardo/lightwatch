@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AreaAlertBell from '$lib/components/AreaAlertBell.svelte';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -178,6 +179,11 @@
 			</a>
 		</div>
 	{/if}
+
+	<!-- Area alerts -->
+	<div class="mt-3">
+		<AreaAlertBell island={data.island} area={data.area} />
+	</div>
 
 	<!-- Share -->
 	<div class="mt-5">

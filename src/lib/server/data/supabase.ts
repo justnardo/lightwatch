@@ -23,6 +23,7 @@ import type {
 	Notice,
 	OutageEvent,
 	PublicReport,
+	PushSubscriptionJson,
 	Report,
 	ReportSource,
 	ReportStatus,
@@ -551,6 +552,38 @@ export class SupabaseProvider implements DataProvider {
 	async unfollowAll(phone: string): Promise<void> {
 		const { error } = await this.db.from('area_followers').delete().eq('phone', phone);
 		if (error) throw new Error(`unfollowAll: ${error.message}`);
+	}
+
+	async unfollowAreaByPhone(phone: string, island: string, area: string): Promise<void> {
+		const { error } = await this.db
+			.from('area_followers')
+			.delete()
+			.eq('phone', phone)
+			.eq('island', island)
+			.eq('area', area);
+		if (error) throw new Error(`unfollowAreaByPhone: ${error.message}`);
+	}
+
+	async savePushSubscription(id: string, subscription: PushSubscriptionJson): Promise<void> {
+		const { error } = await this.db
+			.from('push_subscriptions')
+			.upsert({ id, subscription }, { onConflict: 'id' });
+		if (error) throw new Error(`savePushSubscription: ${error.message}`);
+	}
+
+	async getPushSubscription(id: string): Promise<PushSubscriptionJson | null> {
+		const { data, error } = await this.db
+			.from('push_subscriptions')
+			.select('subscription')
+			.eq('id', id)
+			.maybeSingle();
+		if (error) throw new Error(`getPushSubscription: ${error.message}`);
+		return (data?.subscription as PushSubscriptionJson) ?? null;
+	}
+
+	async deletePushSubscription(id: string): Promise<void> {
+		const { error } = await this.db.from('push_subscriptions').delete().eq('id', id);
+		if (error) throw new Error(`deletePushSubscription: ${error.message}`);
 	}
 
 	async isFollowing(phone: string, island: string, area: string): Promise<boolean> {
