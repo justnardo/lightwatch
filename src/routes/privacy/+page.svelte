@@ -1,6 +1,11 @@
-<svelte:head>
-	<title>Privacy — LightWatch242</title>
-</svelte:head>
+<script lang="ts">
+	import Seo from '$lib/components/Seo.svelte';
+</script>
+
+<Seo
+	title="Privacy notice — LightWatch242"
+	description="How LightWatch242 handles your data: no accounts, locations rounded on your device, and reports kept anonymous. Read the full privacy notice."
+/>
 
 <div class="mx-auto max-w-2xl px-4 py-8">
 	<h1 class="text-2xl font-extrabold text-navy-800">Privacy notice</h1>

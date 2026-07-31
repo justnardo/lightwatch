@@ -27,30 +27,35 @@
 
 	let menuOpen = $state(false);
 
-	// Social share defaults. Pages set their own <title>; these OG/Twitter tags
-	// give every shared link a proper preview card (title, description, logo).
-	const shareTitle = 'LightWatch242 — Live outage map for The Bahamas';
-	const shareDesc =
-		'Community-powered power outage and streetlight reporting for The Bahamas. Report via WhatsApp or the web and see verified outage clusters on a live map.';
-	// Purpose-built 1200×630 JPG (WhatsApp/Facebook render this reliably; webp is
-	// flaky for link previews).
-	const shareImg = $derived(`${data.origin}/share-card.jpg`);
+	// Site-wide social/search tags. Page-specific title, description, and the
+	// og:image live in each page's <Seo> block (src/lib/components/Seo.svelte)
+	// so every route previews with its own copy over the live-map card.
+	// Canonical strips query strings (utm params on shared links) so search
+	// engines index one URL per page.
+	const canonical = $derived(`${data.origin}${page.url.pathname}`);
+	const jsonLd = $derived(
+		`<${'script'} type="application/ld+json">${JSON.stringify({
+			'@context': 'https://schema.org',
+			'@type': 'WebSite',
+			name: 'LightWatch242',
+			url: data.origin,
+			description:
+				'Community-powered power outage and streetlight reporting for The Bahamas.',
+			publisher: {
+				'@type': 'Organization',
+				name: 'First Glance Bahamas',
+				logo: { '@type': 'ImageObject', url: `${data.origin}/logo.png` }
+			}
+		})}</${'script'}>`
+	);
 </script>
 
 <svelte:head>
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="LightWatch242" />
-	<meta property="og:title" content={shareTitle} />
-	<meta property="og:description" content={shareDesc} />
-	<meta property="og:url" content={page.url.href} />
-	<meta property="og:image" content={shareImg} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="A family in Nassau checking their phone by lantern light during a power outage" />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content={shareTitle} />
-	<meta name="twitter:description" content={shareDesc} />
-	<meta name="twitter:image" content={shareImg} />
+	<meta property="og:url" content={canonical} />
+	<link rel="canonical" href={canonical} />
+	{@html jsonLd}
 </svelte:head>
 
 <a
