@@ -1,5 +1,7 @@
 <script lang="ts">
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
+	import Seo from '$lib/components/Seo.svelte';
+	import ShareButtons from '$lib/components/ShareButtons.svelte';
 	import { flushQueuedReports, pendingReportCount, queueReport } from '$lib/offlineQueue';
 	import {
 		AREA_MISMATCH_KM,
@@ -215,16 +217,16 @@
 		}
 	}
 
+	// The share helpers append the live-map link, so this is plain text.
 	const shareText = $derived(
-		encodeURIComponent(
-			`I just reported ${issueType ? ISSUE_TYPES[issueType].label.toLowerCase() : 'an issue'} in ${area}, ${island} on LightWatch242 — add your report so the area gets verified: `
-		)
+		`I just reported ${issueType ? ISSUE_TYPES[issueType].label.toLowerCase() : 'an issue'} in ${area}, ${island} on LightWatch242 — add your report so the area gets verified:`
 	);
 </script>
 
-<svelte:head>
-	<title>Report an issue — LightWatch242</title>
-</svelte:head>
+<Seo
+	title="Report a power outage or streetlight issue — LightWatch242"
+	description="Report a power outage, flickering power, low voltage or a broken streetlight anywhere in The Bahamas. Takes 30 seconds, no account needed, and your exact location stays private."
+/>
 
 <div class="mx-auto max-w-xl px-4 py-6">
 	{#if step === 'done' && queuedOffline}
@@ -293,14 +295,10 @@
 			{/if}
 
 			<div class="mt-5 grid gap-2">
-				<a
-					href="https://wa.me/?text={shareText}"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="rounded-xl bg-[#25D366] px-4 py-3 text-sm font-bold text-white hover:opacity-90"
-				>
-					Share on WhatsApp — help your area get verified
-				</a>
+				<ShareButtons
+					text={shareText}
+					whatsappLabel="Share on WhatsApp — help your area get verified"
+				/>
 				<a
 					href="/"
 					class="rounded-xl bg-navy-700 px-4 py-3 text-sm font-bold text-white hover:bg-navy-600"

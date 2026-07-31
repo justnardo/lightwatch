@@ -1,6 +1,11 @@
-<svelte:head>
-	<title>About — LightWatch242</title>
-</svelte:head>
+<script lang="ts">
+	import Seo from '$lib/components/Seo.svelte';
+</script>
+
+<Seo
+	title="About LightWatch242 — community outage reporting for The Bahamas"
+	description="LightWatch242 is a free, community-powered platform for reporting power outages and broken streetlights across The Bahamas, built by First Glance Bahamas."
+/>
 
 <div class="mx-auto max-w-2xl px-4 py-8">
 	<div class="flex items-center gap-3">

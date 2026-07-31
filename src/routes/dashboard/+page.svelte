@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
@@ -76,9 +77,10 @@
 	};
 </script>
 
-<svelte:head>
-	<title>Community dashboard — LightWatch242</title>
-</svelte:head>
+<Seo
+	title="Community dashboard — LightWatch242"
+	description="Live statistics for community-reported power outages across The Bahamas: verified clusters, reports over time, and the areas most affected right now."
+/>
 
 <div class="mx-auto max-w-6xl px-4 py-6">
 	<div class="flex flex-wrap items-end justify-between gap-2">

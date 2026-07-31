@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
+	import Seo from '$lib/components/Seo.svelte';
 	import { timeAgo } from '$lib/format';
 
 	let { data } = $props();
@@ -89,13 +90,10 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Outage history — LightWatch242</title>
-	<meta
-		name="description"
-		content="Community-reported outage history and trends across The Bahamas."
-	/>
-</svelte:head>
+<Seo
+	title="Outage history & trends for The Bahamas — LightWatch242"
+	description="Browse the archive of community-reported power outages across The Bahamas: past verified clusters, how long they lasted, and which areas are affected most often."
+/>
 
 <div class="mx-auto max-w-5xl px-4 py-6">
 	<div class="flex flex-wrap items-end justify-between gap-3">

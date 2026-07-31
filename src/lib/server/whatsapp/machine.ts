@@ -79,7 +79,8 @@ function isSkip(text: string): boolean {
 async function fileReport(
 	provider: DataProvider,
 	phone: string,
-	draft: Record<string, unknown>
+	draft: Record<string, unknown>,
+	siteUrl?: string
 ): Promise<string> {
 	const issueType = draft.issueType as IssueType;
 	const island = draft.island as string;
@@ -128,13 +129,18 @@ async function fileReport(
 			? '\n\n📄 Keep the damaged appliance, receipts, and any repair estimates — do not discard anything before inspection. A guided claim helper is coming soon.'
 			: '';
 
-	return `✅ Thanks! Your report has been added to LightWatch242.\n${outro}${damageNote}${followOffer}`;
+	// Every confirmation carries a link back to the live map so reporters can
+	// see their area — and forward the message with a working link in it.
+	const mapLink = siteUrl ? `\n\n🗺️ See the live map: ${siteUrl}/?utm_source=whatsapp_bot` : '';
+
+	return `✅ Thanks! Your report has been added to LightWatch242.\n${outro}${damageNote}${mapLink}${followOffer}`;
 }
 
 export async function handleInbound(
 	provider: DataProvider,
 	phone: string,
-	text: string
+	text: string,
+	siteUrl?: string
 ): Promise<WaReply> {
 	const trimmed = text.trim().slice(0, 500);
 
@@ -234,10 +240,15 @@ export async function handleInbound(
 
 		case 'note': {
 			const note = isSkip(trimmed) ? '' : trimmed;
-			const confirmation = await fileReport(provider, phone, {
-				...session.draftReport,
-				note
-			});
+			const confirmation = await fileReport(
+				provider,
+				phone,
+				{
+					...session.draftReport,
+					note
+				},
+				siteUrl
+			);
 			return { text: confirmation };
 		}
 
@@ -274,13 +285,18 @@ export async function handleInbound(
 			if (trimmed === '2') {
 				// Still out: file a fresh report so the cluster stays alive and
 				// the map reflects reality.
-				const confirmation = await fileReport(provider, phone, {
-					island,
-					area,
-					issueType: session.draftReport.issueType ?? 'power_outage',
-					stillOut: true,
-					note: ''
-				});
+				const confirmation = await fileReport(
+					provider,
+					phone,
+					{
+						island,
+						area,
+						issueType: session.draftReport.issueType ?? 'power_outage',
+						stillOut: true,
+						note: ''
+					},
+					siteUrl
+				);
 				return { text: confirmation };
 			}
 			session.currentStep = 'island';

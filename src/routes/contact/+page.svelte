@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Seo from '$lib/components/Seo.svelte';
+
 	let name = $state('');
 	let phone = $state('');
 	let email = $state('');
@@ -39,9 +41,10 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Contact us — LightWatch242</title>
-</svelte:head>
+<Seo
+	title="Contact us — LightWatch242"
+	description="Questions, feedback, or press enquiries about LightWatch242 community outage reporting for The Bahamas? Get in touch."
+/>
 
 <div class="mx-auto max-w-xl px-4 py-8">
 	<h1 class="text-2xl font-extrabold text-navy-800">Contact us</h1>

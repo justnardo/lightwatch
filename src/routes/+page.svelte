@@ -5,6 +5,8 @@
 	import LegendItems from '$lib/components/LegendItems.svelte';
 	import Map from '$lib/components/Map.svelte';
 	import NoticeTicker from '$lib/components/NoticeTicker.svelte';
+	import Seo from '$lib/components/Seo.svelte';
+	import ShareButtons from '$lib/components/ShareButtons.svelte';
 	import { EVENT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import type { Notice, OutageEvent, PublicReport } from '$lib/types';
@@ -119,11 +121,19 @@
 		{ key: 'streetlight', label: '🔦 Streetlights' }
 	] as const;
 
+	// Live numbers make the shared message concrete ("3 verified outages")
+	// instead of generic marketing copy.
+	const mapShareText = $derived(
+		verifiedCount > 0
+			? `⚡ ${verifiedCount} verified outage ${verifiedCount === 1 ? 'cluster is' : 'clusters are'} live on the LightWatch242 map right now — check if your area is affected:`
+			: 'Check the live community outage map for The Bahamas on LightWatch242 — report outages and broken streetlights in 30 seconds:'
+	);
 </script>
 
-<svelte:head>
-	<title>LightWatch242 — Live community outage map for The Bahamas</title>
-</svelte:head>
+<Seo
+	title="LightWatch242 — Live power outage map for The Bahamas"
+	description="See community-reported power outages and broken streetlights across The Bahamas in real time. Report in 30 seconds — no account needed — and help your area get verified."
+/>
 
 <NoticeTicker {notices} />
 
@@ -279,6 +289,14 @@
 					{/each}
 				</ul>
 			{/if}
+
+			<!-- Share the map -->
+			<div class="border-t border-slate-100 px-4 py-3">
+				<h2 class="mb-2 text-[11px] font-extrabold tracking-wider text-slate-400 uppercase">
+					Spread the word
+				</h2>
+				<ShareButtons text={mapShareText} compact />
+			</div>
 
 			<!-- Legend -->
 			<details class="group border-t border-slate-100 px-4 py-3 open:pb-4" open>

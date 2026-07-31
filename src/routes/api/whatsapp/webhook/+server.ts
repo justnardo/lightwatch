@@ -62,7 +62,7 @@ function extractMessages(payload: unknown): CloudApiMessage[] {
 	return out;
 }
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, url }) => {
 	let payload: unknown;
 	try {
 		payload = await request.json();
@@ -81,7 +81,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		if (isRateLimited(phone)) continue;
 
 		try {
-			const reply = await handleInbound(provider, phone, body);
+			const reply = await handleInbound(provider, phone, body, url.origin);
 			await sendWhatsAppText(phone, reply.text);
 		} catch (error) {
 			console.error('[whatsapp] handler error:', error);

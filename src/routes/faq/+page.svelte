@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Seo from '$lib/components/Seo.svelte';
+
 	const faqs = [
 		{
 			q: 'What is LightWatch242?',
@@ -43,9 +45,10 @@
 	];
 </script>
 
-<svelte:head>
-	<title>FAQ — LightWatch242</title>
-</svelte:head>
+<Seo
+	title="FAQ — how LightWatch242 outage reporting works"
+	description="How outage reports are verified, how the WhatsApp flow works, what the map markers mean, and how your privacy is protected on LightWatch242."
+/>
 
 <div class="mx-auto max-w-2xl px-4 py-8">
 	<h1 class="text-2xl font-extrabold text-navy-800">Frequently asked questions</h1>
