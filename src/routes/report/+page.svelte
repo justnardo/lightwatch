@@ -559,6 +559,14 @@
 							placeText = '';
 							coords = null;
 						}
+						// An area correction is always scoped to one island's list, and
+						// its panel only renders while a place is selected — so a
+						// leftover correction would be both invisible and unreachable,
+						// yet still beat anything typed afterwards. That either fails
+						// the server's cross-island guard on every attempt with no
+						// visible cause, or quietly files under the wrong island.
+						areaChoice = '';
+						areaTyped = '';
 						areaWarning = null;
 					}}
 					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 {island
