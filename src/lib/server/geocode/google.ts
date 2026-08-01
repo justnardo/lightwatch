@@ -25,6 +25,38 @@ interface GooglePlace {
 	addressComponents?: Array<{ longText?: string; types?: string[] }>;
 }
 
+/** Roughly an island's worth of latitude/longitude either side of its centre. */
+const ISLAND_HALF_DEG = 0.75;
+
+/**
+ * The search rectangle: the chosen island's neighbourhood, clamped so it can
+ * never extend past The Bahamas. With no island, the whole country.
+ *
+ * Clamping is what makes the island box safe to use as a hard restriction —
+ * Bimini sits close enough to Florida, and Inagua to Cuba, that an unclamped
+ * box around either would reach another country.
+ */
+function islandRectangle(centre: [number, number] | null): {
+	low: { latitude: number; longitude: number };
+	high: { latitude: number; longitude: number };
+} {
+	const clampLat = (v: number) =>
+		Math.min(BAHAMAS_BOUNDS.maxLat, Math.max(BAHAMAS_BOUNDS.minLat, v));
+	const clampLng = (v: number) =>
+		Math.min(BAHAMAS_BOUNDS.maxLng, Math.max(BAHAMAS_BOUNDS.minLng, v));
+	if (!centre) {
+		return {
+			low: { latitude: BAHAMAS_BOUNDS.minLat, longitude: BAHAMAS_BOUNDS.minLng },
+			high: { latitude: BAHAMAS_BOUNDS.maxLat, longitude: BAHAMAS_BOUNDS.maxLng }
+		};
+	}
+	const [lat, lng] = centre;
+	return {
+		low: { latitude: clampLat(lat - ISLAND_HALF_DEG), longitude: clampLng(lng - ISLAND_HALF_DEG) },
+		high: { latitude: clampLat(lat + ISLAND_HALF_DEG), longitude: clampLng(lng + ISLAND_HALF_DEG) }
+	};
+}
+
 function componentOf(place: GooglePlace, types: string[]): string | null {
 	for (const type of types) {
 		const hit = place.addressComponents?.find((c) => c.types?.includes(type));
@@ -65,32 +97,20 @@ export function createGoogleProvider(apiKey: string): GeocodeProvider {
 					'X-Goog-FieldMask': FIELD_MASK
 				},
 				body: JSON.stringify({
-					textQuery: query,
+					// Naming the island is a ranking signal that costs nothing and,
+					// unlike locationBias, cannot widen the candidate pool.
+					textQuery: island ? `${query}, ${island}` : query,
 					regionCode: 'BS',
-					// searchText takes locationBias OR locationRestriction, not both.
-					// With an island chosen, biasing toward it matters more than the
-					// country rectangle: several islands share street names, and
-					// without the bias the wrong island's match fills the result
-					// budget and the island filter discards everything. Results are
-					// still bounds-checked against The Bahamas in toSuggestion, so
-					// dropping the rectangle here doesn't widen what can be returned.
-					...(centre
-						? {
-								locationBias: {
-									circle: {
-										center: { latitude: centre[0], longitude: centre[1] },
-										radius: 50_000
-									}
-								}
-							}
-						: {
-								locationRestriction: {
-									rectangle: {
-										low: { latitude: BAHAMAS_BOUNDS.minLat, longitude: BAHAMAS_BOUNDS.minLng },
-										high: { latitude: BAHAMAS_BOUNDS.maxLat, longitude: BAHAMAS_BOUNDS.maxLng }
-									}
-								}
-							}),
+					// Always a hard restriction, never a bias. searchText takes one or
+					// the other, and locationBias is soft — Google may still return
+					// results outside it, and regionCode is a formatting/ranking hint
+					// rather than a country filter. Foreign matches would then consume
+					// the result budget and be discarded by toSuggestion afterwards,
+					// which is exactly the empty-list failure this file is fixing.
+					// Scoping the rectangle to the island gives the focus instead, and
+					// clamping it to the country box means it can never reach Florida
+					// or Cuba however the island sits.
+					locationRestriction: { rectangle: islandRectangle(centre) },
 					maxResultCount: PROVIDER_LIMIT
 				})
 			});
