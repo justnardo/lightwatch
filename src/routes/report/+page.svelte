@@ -406,10 +406,13 @@
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Island</span>
 				<select
 					bind:value={island}
-					onchange={() => {
+					onchange={(e) => {
 						// Switching island must drop an area belonging to the old one,
 						// or a Nassau neighbourhood could be submitted under Grand Bahama.
-						if (!knownArea(island, area)) area = '';
+						// Read the island off the event rather than the binding: this
+						// listener and bind:value both fire on `change`, and the
+						// binding is not guaranteed to have been applied yet.
+						if (!knownArea(e.currentTarget.value, area)) area = '';
 						areaWarning = null;
 					}}
 					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 {island

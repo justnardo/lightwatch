@@ -197,6 +197,10 @@ $$;
 --    trigger/utility functions (they are invoked by triggers or the service
 --    role only; is_admin stays executable because RLS policies evaluate it).
 -- ---------------------------------------------------------------------------
+-- Only functions this repo creates (0001-0010). Platform-managed functions are
+-- deliberately untouched: rls_auto_enable() is Supabase's own event trigger,
+-- it already pins search_path, and naming it here would abort the whole
+-- migration on a fresh database built from these files.
 alter function set_updated_at() set search_path = public;
 alter function link_damage_to_event(uuid) set search_path = public;
 alter function recompute_recent_events() set search_path = public;
@@ -204,8 +208,6 @@ alter function expire_stale_reports() set search_path = public;
 alter function history_stats(integer) set search_path = public;
 alter function enqueue_area_alerts() set search_path = public;
 alter function is_admin() set search_path = public;
-alter function rls_auto_enable() set search_path = public;
 
 revoke execute on function enqueue_area_alerts() from anon, authenticated;
-revoke execute on function rls_auto_enable() from anon, authenticated;
 revoke execute on function requeue_area_alert(uuid) from anon, authenticated;
