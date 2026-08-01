@@ -19,9 +19,25 @@ export const RESOLVED_VISIBLE_HOURS = 6;
 export const MAX_REPORTS_PER_HOUR = 5;
 export const MAX_WA_MESSAGES_PER_HOUR = 20;
 
-/** Coordinates are rounded to 3 decimals (~110 m) before leaving the server. */
+/**
+ * Two precisions, deliberately different.
+ *
+ * What we STORE is what the device measured, to ~1 m: an outage pin that names
+ * the wrong street is worse than useless, and clustering, re-centring and the
+ * admin map all want the real fix.
+ *
+ * What we PUBLISH is rounded to ~11 m. Every report on this site is public, so
+ * a raw fix on a residential street would announce which house lost power and
+ * is therefore likely empty or dark. Eleven metres still lands on the right
+ * block without identifying a doorstep.
+ */
+export function preciseCoord(n: number): number {
+	return Math.round(n * 100_000) / 100_000;
+}
+
+/** Public map, public API and exports: ~11 m. */
 export function roundCoord(n: number): number {
-	return Math.round(n * 1000) / 1000;
+	return Math.round(n * 10_000) / 10_000;
 }
 
 /** Bahamas bounding box for coordinate validation. */

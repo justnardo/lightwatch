@@ -202,6 +202,24 @@ export interface AdminAnalytics {
 	alertsPending: number;
 }
 
+/**
+ * One row in the address picker. Reporters search for where they actually are;
+ * `area` is the coarser settlement the report is filed and clustered under, so
+ * a street-level pick still joins its neighbours' cluster instead of forming a
+ * cluster of one.
+ */
+export interface PlaceSuggestion {
+	/** The line shown in the list, e.g. "Sunset Drive, Coral Harbour". */
+	label: string;
+	/** Grouping key: what clustering, area pages and follow-alerts run on. */
+	area: string;
+	island: string;
+	latitude: number;
+	longitude: number;
+	/** 'local' comes from the built-in settlement list and works offline. */
+	kind: 'local' | 'street';
+}
+
 export interface NewReportInput {
 	sessionId: string;
 	source: ReportSource;
@@ -212,4 +230,11 @@ export interface NewReportInput {
 	longitude?: number | null;
 	description?: string | null;
 	photoUrls?: string[];
+	/**
+	 * Idempotency key minted by the browser, stable across every retry of one
+	 * report attempt. Lets a retry after a lost response resolve to the report
+	 * already stored instead of writing a second one. Absent for WhatsApp,
+	 * admin and API reports.
+	 */
+	clientReportId?: string | null;
 }

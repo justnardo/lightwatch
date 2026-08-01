@@ -116,8 +116,12 @@ function rowToEvent(row: EventRow): OutageEvent {
 		id: row.id,
 		island: row.island,
 		area: row.area,
-		centerLatitude: row.center_latitude === null ? null : Number(row.center_latitude),
-		centerLongitude: row.center_longitude === null ? null : Number(row.center_longitude),
+		// Clustering runs in Postgres and averages the stored ~1 m coordinates, so
+		// the centre is rounded here on the way out — a one-report cluster would
+		// otherwise republish the exact fix that reportToPublic deliberately blurs.
+		centerLatitude: row.center_latitude === null ? null : roundCoord(Number(row.center_latitude)),
+		centerLongitude:
+			row.center_longitude === null ? null : roundCoord(Number(row.center_longitude)),
 		issueFamily: row.issue_family as OutageEvent['issueFamily'],
 		dominantIssueType: row.dominant_issue_type as IssueType | null,
 		status: row.status as EventStatus,
@@ -210,6 +214,49 @@ export class SupabaseProvider implements DataProvider {
 		return data as HistoryStats;
 	}
 
+	/**
+	 * The report already stored under this idempotency key, plus the cluster it
+	 * was linked to. Answers a retry whose original response was lost, so the
+	 * reporter still lands on their confirmation screen.
+	 */
+	private async findByClientReportId(
+		clientReportId: string
+	): Promise<{ report: PublicReport; event: OutageEvent | null } | null> {
+		const { data, error } = await this.db
+			.from('reports')
+			.select('*')
+			.eq('client_report_id', clientReportId)
+			.maybeSingle();
+		if (error) throw new Error(`findByClientReportId: ${error.message}`);
+		if (!data) return null;
+		const report = rowToReport(data as ReportRow);
+
+		// The stored row can legitimately have no cluster yet: if the original
+		// request's INSERT committed but link_report_to_cluster then failed,
+		// createReport threw with the row already written. The client retried and
+		// landed here. Returning it unlinked would leave a real report out of
+		// every verification count permanently, so finish the job now.
+		let eventId = report.outageEventId;
+		if (!eventId) {
+			const { data: linked, error: rpcError } = await this.db.rpc('link_report_to_cluster', {
+				p_report_id: report.id
+			});
+			if (rpcError) throw new Error(`link_report_to_cluster (replay): ${rpcError.message}`);
+			eventId = (linked as string | null) ?? null;
+		}
+
+		let event: OutageEvent | null = null;
+		if (eventId) {
+			const { data: eventRow } = await this.db
+				.from('outage_events')
+				.select('*')
+				.eq('id', eventId)
+				.single();
+			if (eventRow) event = rowToEvent(eventRow as EventRow);
+		}
+		return { report: reportToPublic(report), event };
+	}
+
 	async createReport(
 		input: NewReportInput
 	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
@@ -237,11 +284,22 @@ export class SupabaseProvider implements DataProvider {
 				// stored resolved so they never count as outage evidence (the
 				// clustering functions skip resolved reports — migration 0011).
 				status: input.description?.startsWith(RESTORED_PREFIX) ? 'resolved' : 'reported',
-				expires_at: expiresAt
+				expires_at: expiresAt,
+				client_report_id: input.clientReportId ?? null
 			})
 			.select('*')
 			.single();
-		if (error) throw new Error(`createReport: ${error.message}`);
+		if (error) {
+			// 23505 on the idempotency key means this exact report attempt is
+			// already stored: the first request landed and only its response was
+			// lost, so the client retried. Hand back what's there rather than
+			// writing a second row that would be counted as another reporter.
+			if (error.code === '23505' && input.clientReportId) {
+				const existing = await this.findByClientReportId(input.clientReportId);
+				if (existing) return existing;
+			}
+			throw new Error(`createReport: ${error.message}`);
+		}
 		const report = rowToReport(data as ReportRow);
 
 		// Clustering runs in Postgres — same logic the demo engine mirrors.

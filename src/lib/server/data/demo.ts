@@ -59,6 +59,8 @@ export class DemoProvider implements DataProvider {
 
 	private reports: Report[] = [];
 	private events: OutageEvent[] = [];
+	/** Idempotency key → report id, mirroring the unique index in migration 0013. */
+	private clientReportIds = new Map<string, string>();
 	private waSessions = new Map<string, WhatsAppSession>();
 	private eventSeq = 0;
 
@@ -284,8 +286,10 @@ export class DemoProvider implements DataProvider {
 				id: `event-${this.eventSeq}`,
 				island: report.island,
 				area: report.area,
-				centerLatitude: report.latitude,
-				centerLongitude: report.longitude,
+				// A brand-new cluster's centre IS this one reporter's fix, so it must
+				// be rounded like any other published coordinate.
+				centerLatitude: report.latitude === null ? null : roundCoord(report.latitude),
+				centerLongitude: report.longitude === null ? null : roundCoord(report.longitude),
 				issueFamily: report.issueFamily as 'power_loss' | 'streetlight',
 				dominantIssueType: report.issueType,
 				status: 'monitoring',
@@ -447,6 +451,19 @@ export class DemoProvider implements DataProvider {
 		input: NewReportInput
 	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
 		const now = new Date();
+		// Same idempotency contract as the Supabase provider: a retry of an
+		// attempt already stored resolves to that report rather than adding a
+		// second one that would be counted as another reporter.
+		if (input.clientReportId) {
+			const storedId = this.clientReportIds.get(input.clientReportId);
+			const stored = storedId ? this.reports.find((r) => r.id === storedId) : undefined;
+			if (stored) {
+				const event = stored.outageEventId
+					? (this.events.find((e) => e.id === stored.outageEventId) ?? null)
+					: null;
+				return { report: toPublic(stored), event };
+			}
+		}
 		// No device GPS? Anchor the report to its area/island so Family Island
 		// reports still show up on the map.
 		let latitude = input.latitude ?? null;
@@ -480,6 +497,7 @@ export class DemoProvider implements DataProvider {
 		const before = this.statusSnapshot();
 		const event = this.ingest(report, now);
 		this.enqueueAlerts(before);
+		if (input.clientReportId) this.clientReportIds.set(input.clientReportId, report.id);
 		return { report: toPublic(report), event };
 	}
 

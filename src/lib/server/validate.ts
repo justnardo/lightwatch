@@ -14,7 +14,9 @@ import {
 import type { NewReportInput, ReportSource } from '$lib/types';
 
 const MAX_AREA_LEN = 80;
+const MIN_AREA_LETTERS = 2;
 const MAX_DESCRIPTION_LEN = 500;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Data-URL photos in demo mode: cap ~2 MB of base64. */
 const MAX_PHOTO_LEN = 2_800_000;
 const MAX_PHOTOS = 3;
@@ -34,6 +36,27 @@ export type ValidationResult =
 export function redactContactInfo(text: string): string {
 	return text.replace(/[+(]?\d(?:[ \t\-.()]{0,3}\d)+/g, (match) =>
 		match.replace(/\D/g, '').length >= 7 ? '[number removed]' : match
+	);
+}
+
+/**
+ * Canonical form for an area that isn't in the curated list. Collapses
+ * whitespace, and normalises all-lower/all-upper input to title case so
+ * "carmichael", "CARMICHAEL" and "Carmichael" end up as one area instead of
+ * three. Mixed-case input is left exactly as typed — the reporter's own
+ * capitalisation is usually the right one ("McKinney Drive", "Old Fort Bay").
+ *
+ * Returns null when there aren't enough letters to be a place name, which
+ * keeps "..." and "12" out of the area list.
+ */
+export function normalizeCustomArea(raw: string): string | null {
+	const collapsed = raw.replace(/\s+/g, ' ').trim();
+	if (collapsed.replace(/[^\p{L}]/gu, '').length < MIN_AREA_LETTERS) return null;
+	const mixedCase = /\p{Ll}/u.test(collapsed) && /\p{Lu}/u.test(collapsed);
+	if (mixedCase) return collapsed;
+	return collapsed.replace(
+		/\p{L}[\p{L}'’-]*/gu,
+		(word) => word[0].toUpperCase() + word.slice(1).toLowerCase()
 	);
 }
 
@@ -60,12 +83,13 @@ export function validateReportInput(
 	if (rawArea.length === 0 || rawArea.length > MAX_AREA_LEN) {
 		return { ok: false, error: 'Please tell us the area (up to 80 characters).' };
 	}
-	// The area must be a real settlement ON THE SELECTED ISLAND. Free text let
-	// places land on the wrong island (a Nassau hotel filed under Grand Bahama),
-	// which corrupts that island's map pins, area pages and rollups. Store the
-	// canonical spelling so "fox hill" and "Fox Hill" are one area, not two.
-	const area = knownArea(island, rawArea);
+	// A listed settlement is stored under its canonical spelling, so "fox hill"
+	// and "Fox Hill" stay one area rather than two.
+	let area = knownArea(island, rawArea);
 	if (!area) {
+		// An area that is a known settlement of a DIFFERENT island is still
+		// refused: that's a mis-tapped island picker, and letting it through
+		// pins a Nassau neighbourhood on Grand Bahama's map.
 		const elsewhere = islandsWithArea(rawArea);
 		if (elsewhere.length > 0) {
 			return {
@@ -73,10 +97,17 @@ export function validateReportInput(
 				error: `${rawArea} is in ${elsewhere.join(' / ')}, not ${island}. Please pick the right island, or choose an area on ${island}.`
 			};
 		}
-		return {
-			ok: false,
-			error: `We don't have "${rawArea}" listed under ${island}. Please choose your area from the list.`
-		};
+		// Otherwise take it as typed. The curated list will never cover every
+		// settlement in The Bahamas, and forcing someone whose neighbourhood is
+		// missing to pick a listed one instead files their outage in the wrong
+		// place — which is worse for the map than an unlisted name.
+		area = normalizeCustomArea(rawArea);
+		if (!area) {
+			return {
+				ok: false,
+				error: 'Please tell us the area name (e.g. "Carmichael").'
+			};
+		}
 	}
 
 	let description: string | null = null;
@@ -127,8 +158,30 @@ export function validateReportInput(
 		}
 	}
 
+	// Idempotency key: the browser mints one per report attempt and reuses it on
+	// every retry, so a retry after a lost response resolves to the report
+	// already stored instead of adding a second one.
+	let clientReportId: string | null = null;
+	if (typeof body.clientReportId === 'string' && body.clientReportId.length > 0) {
+		if (!UUID_RE.test(body.clientReportId)) {
+			return { ok: false, error: 'Invalid request body.' };
+		}
+		clientReportId = body.clientReportId.toLowerCase();
+	}
+
 	return {
 		ok: true,
-		input: { sessionId, source, issueType: body.issueType, island, area, latitude, longitude, description, photoUrls }
+		input: {
+			sessionId,
+			source,
+			issueType: body.issueType,
+			island,
+			area,
+			latitude,
+			longitude,
+			description,
+			photoUrls,
+			clientReportId
+		}
 	};
 }

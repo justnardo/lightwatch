@@ -4,7 +4,7 @@
 
 <Seo
 	title="Privacy notice — LightWatch242"
-	description="How LightWatch242 handles your data: no accounts, locations rounded on your device, and reports kept anonymous. Read the full privacy notice."
+	description="How LightWatch242 handles your data: no accounts, public locations rounded to about 11 metres, street addresses never stored, and reports kept anonymous. Read the full privacy notice."
 />
 
 <div class="mx-auto max-w-2xl px-4 py-8">
@@ -20,13 +20,26 @@
 					enough.
 				</li>
 				<li>
-					If you do share it, coordinates are <strong>rounded on your device</strong> to roughly a
-					110-metre grid before they're sent — we never receive your exact address.
+					If you do share it, the coordinates we receive are accurate to roughly a metre. We need
+					that to put your outage on the right street rather than the middle of your neighbourhood.
 				</li>
 				<li>
-					The public map only ever shows rounded locations and area-level clusters. Exact
-					residential positions are never displayed.
+					<strong>What the public sees is rounded to about 11 metres</strong> — the right block, but
+					never an identifiable house. That applies to the map, the public API, shared links and
+					data exports alike.
 				</li>
+				<li>
+					If you <strong>search</strong> for a street, that text is sent to our server and on to our
+					geocoding provider (currently Mapbox) to look it up, and is held in a short-lived cache
+					for about 10 minutes so a repeat search doesn't need another lookup. It is
+					<strong>never saved to your report and never published</strong> — only the map coordinate
+					it resolved to is kept.
+				</li>
+				<li>
+					You never have to search. Picking your area from the built-in list, or using your device
+					location, involves no third party at all.
+				</li>
+				<li>Area-level clusters, which is what most of the map shows, are coarser still.</li>
 			</ul>
 		</section>
 
