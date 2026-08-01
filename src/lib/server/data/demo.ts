@@ -81,6 +81,24 @@ export class DemoProvider implements DataProvider {
 				event.resolvedAt = new Date().toISOString();
 			}
 		}
+		// Demo followers — WhatsApp numbers and web-push devices spread across
+		// the seeded areas, so the admin Alerts tab has real shape in demo mode.
+		const followerSeed: Array<[phone: string, area: string, ageDays: number]> = [
+			['+12425550101', 'Pinewood Gardens', 21],
+			['+12425550102', 'Pinewood Gardens', 9],
+			['push:3f9c2b7a41d8e650', 'Pinewood Gardens', 2],
+			['+12425550103', 'Carmichael', 14],
+			['push:a81f0d4c9e2b7356', 'Carmichael', 1],
+			['+12425550104', 'Cable Beach', 6],
+			['push:5e07c3a2f6d1b984', 'Elizabeth Estates', 4]
+		];
+		this.followers = followerSeed.map(([phone, area, ageDays], i) => ({
+			id: `demo-follower-${i + 1}`,
+			phone,
+			island: 'New Providence',
+			area,
+			createdAt: new Date(now.getTime() - ageDays * 86_400_000).toISOString()
+		}));
 	}
 
 	// ---- area alerts ---------------------------------------------------------
@@ -491,11 +509,17 @@ export class DemoProvider implements DataProvider {
 
 	// ---- admin ---------------------------------------------------------------
 
-	async listAdminReports(): Promise<Report[]> {
-		return [...this.reports].sort((a, b) => {
-			if (a.isFlagged !== b.isFlagged) return a.isFlagged ? -1 : 1;
-			return b.createdAt.localeCompare(a.createdAt);
-		});
+	async listAdminReports(range?: { fromIso?: string; toIso?: string }): Promise<Report[]> {
+		return this.reports
+			.filter(
+				(r) =>
+					(!range?.fromIso || r.createdAt >= range.fromIso) &&
+					(!range?.toIso || r.createdAt < range.toIso)
+			)
+			.sort((a, b) => {
+				if (a.isFlagged !== b.isFlagged) return a.isFlagged ? -1 : 1;
+				return b.createdAt.localeCompare(a.createdAt);
+			});
 	}
 
 	async listReportsSince(sinceIso: string): Promise<Report[]> {
@@ -534,6 +558,8 @@ export class DemoProvider implements DataProvider {
 			flagged,
 			hidden,
 			followers: this.followers.length,
+			newFollowers: this.followers.filter((f) => new Date(f.createdAt).getTime() >= since)
+				.length,
 			alertsSent,
 			alertsPending
 		};
