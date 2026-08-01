@@ -23,20 +23,26 @@ interface NominatimRow {
 	address?: Record<string, string>;
 }
 
-/** The neighbourhood-ish field, in decreasing order of how local it is. */
-function areaOf(address: Record<string, string> | undefined): string | null {
-	if (!address) return null;
-	return (
-		address.suburb ??
-		address.neighbourhood ??
-		address.quarter ??
-		address.village ??
-		address.hamlet ??
-		address.town ??
-		address.city_district ??
-		address.city ??
-		null
-	);
+/**
+ * Split into neighbourhood-level and city-level. The city is a poor clustering
+ * key — "Nassau" would swallow all of New Providence — so it's only offered as
+ * the last resort, behind the nearest curated settlement.
+ */
+function areasOf(address: Record<string, string> | undefined): {
+	fine: string | null;
+	coarse: string | null;
+} {
+	if (!address) return { fine: null, coarse: null };
+	return {
+		fine:
+			address.suburb ??
+			address.neighbourhood ??
+			address.quarter ??
+			address.village ??
+			address.hamlet ??
+			null,
+		coarse: address.town ?? address.city_district ?? address.city ?? null
+	};
 }
 
 /**
@@ -67,9 +73,10 @@ export function createNominatimProvider(): GeocodeProvider {
 			if (!res.ok) throw new Error(`nominatim: ${res.status}`);
 			const rows = (await res.json()) as NominatimRow[];
 			return rows
-				.map((row) =>
-					toSuggestion(labelOf(row), areaOf(row.address), Number(row.lat), Number(row.lon), island)
-				)
+				.map((row) => {
+					const { fine, coarse } = areasOf(row.address);
+					return toSuggestion(labelOf(row), fine, coarse, Number(row.lat), Number(row.lon), island);
+				})
 				.filter((s): s is PlaceSuggestion => s !== null);
 		}
 	};

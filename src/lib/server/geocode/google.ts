@@ -25,14 +25,24 @@ interface GooglePlace {
 	addressComponents?: Array<{ longText?: string; types?: string[] }>;
 }
 
-/** Google's neighbourhood-ish component, most local first. */
-function areaOf(place: GooglePlace): string | null {
-	const wanted = ['neighborhood', 'sublocality', 'locality', 'administrative_area_level_2'];
-	for (const type of wanted) {
+function componentOf(place: GooglePlace, types: string[]): string | null {
+	for (const type of types) {
 		const hit = place.addressComponents?.find((c) => c.types?.includes(type));
 		if (hit?.longText) return hit.longText;
 	}
 	return null;
+}
+
+/**
+ * Neighbourhood-level and city-level, kept apart: `locality` is the city, which
+ * is too coarse to cluster on, so it ranks behind the nearest curated
+ * settlement rather than ahead of it.
+ */
+function areasOf(place: GooglePlace): { fine: string | null; coarse: string | null } {
+	return {
+		fine: componentOf(place, ['neighborhood', 'sublocality']),
+		coarse: componentOf(place, ['locality', 'administrative_area_level_2'])
+	};
 }
 
 function labelOf(place: GooglePlace): string {
@@ -69,15 +79,17 @@ export function createGoogleProvider(apiKey: string): GeocodeProvider {
 			if (!res.ok) throw new Error(`google places: ${res.status}`);
 			const body = (await res.json()) as { places?: GooglePlace[] };
 			return (body.places ?? [])
-				.map((place) =>
-					toSuggestion(
+				.map((place) => {
+					const { fine, coarse } = areasOf(place);
+					return toSuggestion(
 						labelOf(place),
-						areaOf(place),
+						fine,
+						coarse,
 						place.location?.latitude ?? NaN,
 						place.location?.longitude ?? NaN,
 						island
-					)
-				)
+					);
+				})
 				.filter((s): s is PlaceSuggestion => s !== null);
 		}
 	};

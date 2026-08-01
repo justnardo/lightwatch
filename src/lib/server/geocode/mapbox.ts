@@ -31,15 +31,17 @@ interface MapboxV6Feature {
 	geometry?: { coordinates?: [number, number] };
 }
 
-/** v6 nests each administrative level under `properties.context`, keyed by name. */
-function areaOf(feature: MapboxV6Feature): string | null {
-	const context = feature.properties?.context;
-	if (!context) return null;
-	for (const level of ['neighborhood', 'locality', 'place']) {
-		const name = context[level]?.name;
-		if (name) return name;
-	}
-	return null;
+/**
+ * v6 nests each administrative level under `properties.context`, keyed by name.
+ * `place` is the city — too coarse to cluster on in Nassau — so it's returned
+ * separately as the last-resort hint rather than mixed in with the rest.
+ */
+function areasOf(feature: MapboxV6Feature): { fine: string | null; coarse: string | null } {
+	const context = feature.properties?.context ?? {};
+	return {
+		fine: context.neighborhood?.name ?? context.locality?.name ?? null,
+		coarse: context.place?.name ?? null
+	};
 }
 
 /**
@@ -90,7 +92,8 @@ export function createMapboxProvider(token: string): GeocodeProvider {
 						feature.properties?.coordinates?.latitude ?? feature.geometry?.coordinates?.[1] ?? NaN;
 					const lng =
 						feature.properties?.coordinates?.longitude ?? feature.geometry?.coordinates?.[0] ?? NaN;
-					return toSuggestion(labelOf(feature), areaOf(feature), lat, lng, island);
+					const { fine, coarse } = areasOf(feature);
+					return toSuggestion(labelOf(feature), fine, coarse, lat, lng, island);
 				})
 				.filter((s): s is PlaceSuggestion => s !== null);
 		}
