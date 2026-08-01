@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { markConfirmed } from '$lib/confirmed';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
@@ -217,6 +218,10 @@
 				return;
 			}
 			resultEvent = body.event;
+			// Remember locally that this person is counted for this cluster, so
+			// the map sidebar and area page offer "✓ already counted" instead of
+			// a confirm button for their own report.
+			if (resultEvent) markConfirmed(resultEvent.id);
 			step = 'done';
 		} catch {
 			error = 'Something went wrong. Please try again.';

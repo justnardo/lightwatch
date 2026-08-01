@@ -267,6 +267,23 @@ export class SupabaseProvider implements DataProvider {
 		return count ?? 0;
 	}
 
+	async hasRecentAreaReport(
+		sessionId: string,
+		island: string,
+		area: string,
+		sinceIso: string
+	): Promise<boolean> {
+		const { count, error } = await this.db
+			.from('reports')
+			.select('id', { count: 'exact', head: true })
+			.eq('session_id', sessionId)
+			.eq('island', island)
+			.ilike('area', area)
+			.gte('created_at', sinceIso);
+		if (error) throw new Error(`hasRecentAreaReport: ${error.message}`);
+		return (count ?? 0) > 0;
+	}
+
 	async listAdminReports(): Promise<Report[]> {
 		const { data, error } = await this.db
 			.from('reports')

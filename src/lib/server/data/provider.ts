@@ -43,6 +43,14 @@ export interface DataProvider {
 	createReport(input: NewReportInput): Promise<{ report: PublicReport; event: OutageEvent | null }>;
 	/** Reports created by this session since the given timestamp (rate limiting). */
 	countRecentReports(sessionId: string, sinceMs: number): Promise<number>;
+	/** Whether this session already reported this island/area (case-insensitive)
+	 * since the given time — used to absorb duplicate one-tap confirms. */
+	hasRecentAreaReport(
+		sessionId: string,
+		island: string,
+		area: string,
+		sinceIso: string
+	): Promise<boolean>;
 
 	/** Admin surfaces — exact coordinates, hidden/flagged included. */
 	listAdminReports(): Promise<Report[]>;

@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { MAX_REPORTS_PER_HOUR } from '$lib/constants';
+import { CLUSTER_WINDOW_HOURS, MAX_REPORTS_PER_HOUR } from '$lib/constants';
 import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
 import { getSessionId } from '$lib/server/session';
@@ -68,7 +68,39 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		return json({ ok: false, error: result.error }, { status: 400 });
 	}
 
-	const { report, event } = await provider.createReport(result.input);
+	// One voice per person per outage: a bare confirm (no note, no photo) from
+	// a session that already reported this area inside the cluster window adds
+	// nothing — absorb it instead of writing a duplicate row. Reports that
+	// carry new information (a description — including "[Power restored]" —
+	// or a photo) always go through.
+	const input = result.input;
+	const isBareConfirm = !input.description && (input.photoUrls?.length ?? 0) === 0;
+	if (isBareConfirm) {
+		const since = new Date(Date.now() - CLUSTER_WINDOW_HOURS * 3600_000).toISOString();
+		if (await provider.hasRecentAreaReport(sessionId, input.island, input.area, since)) {
+			const areaLower = input.area.toLowerCase();
+			const candidates = (await provider.listOutageEvents()).filter(
+				(e) =>
+					e.island === input.island &&
+					e.area.toLowerCase() === areaLower &&
+					(e.status === 'active' || e.status === 'monitoring' || e.status === 'possibly_restored')
+			);
+			const event =
+				candidates.find((e) => e.status === 'active') ??
+				candidates.find((e) => e.status === 'monitoring') ??
+				candidates[0] ??
+				null;
+			return json({
+				ok: true,
+				alreadyCounted: true,
+				report: null,
+				event,
+				clustered: event !== null && event.status === 'active'
+			});
+		}
+	}
+
+	const { report, event } = await provider.createReport(input);
 	// This report may have just verified a cluster — notify followers.
 	await deliverAlerts(provider);
 	return json({
