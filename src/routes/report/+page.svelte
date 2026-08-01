@@ -9,13 +9,13 @@
 		AREA_SUGGEST_MAX_KM,
 		ISLANDS,
 		ISSUE_TYPES,
-		NP_AREA_COORDS,
-		NP_AREAS,
 		RESTORED_PREFIX,
+		areaCoords,
+		areasForIsland,
 		distanceKm,
-		knownNPArea,
+		knownArea,
+		nearestArea,
 		nearestIsland,
-		nearestNPArea,
 		roundCoord
 	} from '$lib/constants';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
@@ -32,8 +32,14 @@
 
 	let step = $state<Step>('form');
 	let issueType = $state<IssueType | null>(null);
-	let island = $state((ISLANDS as readonly string[]).includes(prefillIsland) ? prefillIsland : '');
-	let area = $state(prefillArea.slice(0, 80));
+	const startIsland = (ISLANDS as readonly string[]).includes(prefillIsland) ? prefillIsland : '';
+	let island = $state(startIsland);
+	// Only a real area OF THAT ISLAND survives the prefill — a hand-edited
+	// ?area= can't smuggle another island's neighbourhood into the form.
+	let area = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
+
+	/** Valid areas for the chosen island — the only options the picker offers. */
+	const areaOptions = $derived(island ? areasForIsland(island) : []);
 	let stillOut = $state(true);
 	let description = $state('');
 	let photoDataUrl = $state<string | null>(null);
@@ -93,10 +99,12 @@
 				locating = false;
 				const guessed = nearestIsland(coords.lat, coords.lng);
 				if (guessed && island === islandAtRequest) {
+					// Island changed under us, so any area from the old island is stale.
+					if (guessed !== island) area = '';
 					island = guessed;
 					let place = guessed;
-					if (guessed === 'New Providence' && area.trim() === '') {
-						const near = nearestNPArea(coords.lat, coords.lng);
+					if (area === '') {
+						const near = nearestArea(guessed, coords.lat, coords.lng);
 						if (near && near.distanceKm <= AREA_SUGGEST_MAX_KM) {
 							area = near.area;
 							place = `${near.area}, ${guessed}`;
@@ -142,18 +150,21 @@
 	}
 
 	/**
-	 * GPS-vs-typed-area sanity check: the map pin sits at the GPS fix while the
-	 * label and cluster come from the typed area, so a mismatch puts a
-	 * "Carmichael" dot in the middle of Englerston. Only possible for New
-	 * Providence areas with known centroids.
+	 * GPS-vs-selected-area sanity check: the map pin sits at the GPS fix while
+	 * the label and cluster come from the selected area, so a mismatch puts a
+	 * "Carmichael" dot in the middle of Englerston. Runs for every island now
+	 * that each one has known settlement centroids.
 	 */
 	function areaMismatch(): { typed: string; suggested: string } | null {
-		if (!coords || island !== 'New Providence') return null;
-		const typed = knownNPArea(area);
+		if (!coords || !island) return null;
+		const typed = knownArea(island, area);
 		if (!typed) return null;
-		const [tLat, tLng] = NP_AREA_COORDS[typed];
-		if (distanceKm(coords.lat, coords.lng, tLat, tLng) <= AREA_MISMATCH_KM) return null;
-		const near = nearestNPArea(coords.lat, coords.lng);
+		const centroid = areaCoords(island, typed);
+		if (!centroid) return null;
+		if (distanceKm(coords.lat, coords.lng, centroid[0], centroid[1]) <= AREA_MISMATCH_KM) {
+			return null;
+		}
+		const near = nearestArea(island, coords.lat, coords.lng);
 		if (!near || near.area === typed || near.distanceKm > AREA_SUGGEST_MAX_KM) return null;
 		return { typed, suggested: near.area };
 	}
@@ -395,6 +406,12 @@
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Island</span>
 				<select
 					bind:value={island}
+					onchange={() => {
+						// Switching island must drop an area belonging to the old one,
+						// or a Nassau neighbourhood could be submitted under Grand Bahama.
+						if (!knownArea(island, area)) area = '';
+						areaWarning = null;
+					}}
 					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 {island
 						? ''
 						: 'text-slate-400'}"
@@ -407,22 +424,21 @@
 			</label>
 			<label class="block">
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Area / neighbourhood</span>
-				<input
-					type="text"
+				<select
 					bind:value={area}
-					oninput={() => (areaWarning = null)}
-					list="np-areas"
-					placeholder="e.g. Pinewood Gardens"
-					maxlength="80"
-					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
-				/>
-				{#if island === 'New Providence'}
-					<datalist id="np-areas">
-						{#each NP_AREAS as a (a)}
-							<option value={a}></option>
-						{/each}
-					</datalist>
-				{/if}
+					onchange={() => (areaWarning = null)}
+					disabled={!island}
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 disabled:bg-slate-50 {area
+						? ''
+						: 'text-slate-400'}"
+				>
+					<option value="" disabled>
+						{island ? 'Select your area' : 'Choose an island first'}
+					</option>
+					{#each areaOptions as a (a)}
+						<option value={a}>{a}</option>
+					{/each}
+				</select>
 			</label>
 		</div>
 		<div class="mt-2 flex items-center gap-3">

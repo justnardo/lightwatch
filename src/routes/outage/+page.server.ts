@@ -1,4 +1,4 @@
-import { ISLANDS, NP_AREAS } from '$lib/constants';
+import { areasForIsland, ISLANDS, knownArea } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
 import type { EventStatus } from '$lib/types';
 import type { PageServerLoad } from './$types';
@@ -47,10 +47,20 @@ export const load: PageServerLoad = async () => {
 		return link;
 	};
 
-	for (const area of NP_AREAS) entry('New Providence', area);
-	for (const s of stats) entry(s.island, s.area).totalReports = s.totalReports;
+	// Every curated area on every island gets a row, so Family Island
+	// communities are listed and linkable before their first report.
+	for (const isl of ISLANDS) {
+		for (const area of areasForIsland(isl)) entry(isl, area);
+	}
+	// Rows filed before areas were validated can name a place that isn't on
+	// that island; they'd link to a 404. Only curated pairs get a row.
+	for (const s of stats) {
+		if (!knownArea(s.island, s.area)) continue;
+		entry(s.island, s.area).totalReports = s.totalReports;
+	}
 	for (const e of events) {
 		if (e.status === 'expired') continue;
+		if (!knownArea(e.island, e.area)) continue;
 		const link = entry(e.island, e.area);
 		if (link.status === null || statusRank[e.status] < statusRank[link.status]) {
 			link.status = e.status;

@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { NP_AREAS } from '$lib/constants';
+import { areasForIsland } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
 import { islandFromSlug, slugify } from '$lib/slug';
 import type { PageServerLoad } from './$types';
@@ -13,20 +13,19 @@ export const load: PageServerLoad = async ({ params }) => {
 	const island = islandFromSlug(params.island);
 	if (!island) error(404, 'Unknown island');
 
+	// Only curated areas of THIS island resolve. Legacy rows filed under the
+	// wrong island before areas were validated (a Nassau hotel under Grand
+	// Bahama) therefore 404 instead of minting a page for a place that isn't
+	// there.
+	const area = areasForIsland(island).find((name) => slugify(name) === params.area);
+	if (!area) error(404, 'Unknown area for this island');
+
 	const provider = await getProvider();
 	const [events, reports, stats] = await Promise.all([
 		provider.listOutageEvents(),
 		provider.listPublicReports(),
 		provider.getAreaStats()
 	]);
-
-	const matches = (name: string) => slugify(name) === params.area;
-	const area =
-		events.find((e) => e.island === island && matches(e.area))?.area ??
-		stats.find((s) => s.island === island && matches(s.area))?.area ??
-		reports.find((r) => r.island === island && matches(r.area))?.area ??
-		(island === 'New Providence' ? NP_AREAS.find(matches) : undefined);
-	if (!area) error(404, 'No reports for this area');
 
 	// Lifecycle order — the most urgent event becomes the page's status card.
 	const statusRank = { active: 0, monitoring: 1, possibly_restored: 2, resolved: 3, expired: 4 };

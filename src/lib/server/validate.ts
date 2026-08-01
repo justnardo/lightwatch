@@ -3,7 +3,14 @@
  * admin, api). Returns a typed NewReportInput or a human-readable error.
  */
 
-import { BAHAMAS_BOUNDS, ISLANDS, isIssueType } from '$lib/constants';
+import {
+	BAHAMAS_BOUNDS,
+	coordsMatchIsland,
+	ISLANDS,
+	islandsWithArea,
+	isIssueType,
+	knownArea
+} from '$lib/constants';
 import type { NewReportInput, ReportSource } from '$lib/types';
 
 const MAX_AREA_LEN = 80;
@@ -49,9 +56,27 @@ export function validateReportInput(
 		return { ok: false, error: 'Please choose a valid island.' };
 	}
 
-	const area = typeof body.area === 'string' ? body.area.trim() : '';
-	if (area.length === 0 || area.length > MAX_AREA_LEN) {
+	const rawArea = typeof body.area === 'string' ? body.area.trim() : '';
+	if (rawArea.length === 0 || rawArea.length > MAX_AREA_LEN) {
 		return { ok: false, error: 'Please tell us the area (up to 80 characters).' };
+	}
+	// The area must be a real settlement ON THE SELECTED ISLAND. Free text let
+	// places land on the wrong island (a Nassau hotel filed under Grand Bahama),
+	// which corrupts that island's map pins, area pages and rollups. Store the
+	// canonical spelling so "fox hill" and "Fox Hill" are one area, not two.
+	const area = knownArea(island, rawArea);
+	if (!area) {
+		const elsewhere = islandsWithArea(rawArea);
+		if (elsewhere.length > 0) {
+			return {
+				ok: false,
+				error: `${rawArea} is in ${elsewhere.join(' / ')}, not ${island}. Please pick the right island, or choose an area on ${island}.`
+			};
+		}
+		return {
+			ok: false,
+			error: `We don't have "${rawArea}" listed under ${island}. Please choose your area from the list.`
+		};
 	}
 
 	let description: string | null = null;
@@ -76,6 +101,16 @@ export function validateReportInput(
 			longitude > BAHAMAS_BOUNDS.maxLng
 		) {
 			return { ok: false, error: 'Location must be within The Bahamas.' };
+		}
+		// The island picker is the reporter's explicit statement of where they
+		// are. A GPS fix that lands on a DIFFERENT island — a mis-tapped island,
+		// a VPN, a stale cached fix — would pin a Grand Bahama report in Nassau
+		// (or the reverse). Drop the coordinates rather than trust them; the
+		// report still files and gets its area's own centroid instead, so the
+		// pin always lands on the island the report claims.
+		if (latitude !== null && longitude !== null && !coordsMatchIsland(island, latitude, longitude)) {
+			latitude = null;
+			longitude = null;
 		}
 	}
 
