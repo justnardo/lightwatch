@@ -212,4 +212,11 @@ export interface NewReportInput {
 	longitude?: number | null;
 	description?: string | null;
 	photoUrls?: string[];
+	/**
+	 * Idempotency key minted by the browser, stable across every retry of one
+	 * report attempt. Lets a retry after a lost response resolve to the report
+	 * already stored instead of writing a second one. Absent for WhatsApp,
+	 * admin and API reports.
+	 */
+	clientReportId?: string | null;
 }

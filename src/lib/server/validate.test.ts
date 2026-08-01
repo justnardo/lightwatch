@@ -21,6 +21,29 @@ describe('validateReportInput', () => {
 		}
 	});
 
+	it('carries a valid idempotency key through, lowercased', () => {
+		const result = validateReportInput(
+			{ ...good, clientReportId: '3F2A1B4C-5D6E-4F70-8A9B-0C1D2E3F4A5B' },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.input.clientReportId).toBe('3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b');
+		}
+	});
+
+	it('leaves the idempotency key null when the client sends none', () => {
+		const result = validateReportInput(good, 's', 'web');
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.clientReportId).toBeNull();
+	});
+
+	it('rejects a malformed idempotency key rather than storing it', () => {
+		const result = validateReportInput({ ...good, clientReportId: 'not-a-uuid' }, 's', 'web');
+		expect(result.ok).toBe(false);
+	});
+
 	it('rejects unknown issue types', () => {
 		const result = validateReportInput({ ...good, issueType: 'ufo_sighting' }, 's', 'web');
 		expect(result.ok).toBe(false);
@@ -117,14 +140,38 @@ describe('island / area consistency', () => {
 		}
 	});
 
-	it('rejects a place that is on no island (the Grand Hyatt case)', () => {
+	it('accepts an unlisted area, because the curated list is not exhaustive', () => {
+		// The list can't name every settlement in The Bahamas. Forcing someone
+		// whose neighbourhood is missing to pick a listed one files their outage
+		// where they don't live — worse for the map than an unfamiliar name.
 		const result = validateReportInput(
-			{ ...good, island: 'Grand Bahama', area: 'Grand Hyatt', latitude: null, longitude: null },
+			{ ...good, island: 'New Providence', area: 'Carmichael', latitude: null, longitude: null },
 			's',
 			'web'
 		);
-		expect(result.ok).toBe(false);
-		if (!result.ok) expect(result.error).toContain('Grand Bahama');
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.area).toBe('Carmichael');
+	});
+
+	it('normalises an unlisted area so casing does not split it into two areas', () => {
+		for (const typed of ['carmichael road', 'CARMICHAEL ROAD', '  carmichael   road ']) {
+			const result = validateReportInput({ ...good, area: typed }, 's', 'web');
+			expect(result.ok).toBe(true);
+			if (result.ok) expect(result.input.area).toBe('Carmichael Road');
+		}
+	});
+
+	it('leaves deliberate mixed-case spelling of an unlisted area alone', () => {
+		const result = validateReportInput({ ...good, area: 'McKinney Drive' }, 's', 'web');
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.area).toBe('McKinney Drive');
+	});
+
+	it('rejects an area with too few letters to be a place name', () => {
+		for (const junk of ['...', '12', '-']) {
+			const result = validateReportInput({ ...good, area: junk }, 's', 'web');
+			expect(result.ok).toBe(false);
+		}
 	});
 
 	it('canonicalises the stored spelling so one area is not two', () => {

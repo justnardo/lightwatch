@@ -34,17 +34,35 @@
 	let issueType = $state<IssueType | null>(null);
 	const startIsland = (ISLANDS as readonly string[]).includes(prefillIsland) ? prefillIsland : '';
 	let island = $state(startIsland);
+	/** Sentinel option for "my neighbourhood isn't on this list". */
+	const OTHER_AREA = '__other__';
 	// Only a real area OF THAT ISLAND survives the prefill — a hand-edited
 	// ?area= can't smuggle another island's neighbourhood into the form.
-	let area = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
+	let areaChoice = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
+	let customArea = $state('');
+	/**
+	 * The area actually submitted. The curated list will never cover every
+	 * settlement in The Bahamas, so someone whose neighbourhood is missing types
+	 * it in rather than being forced to pick a listed one — which would file
+	 * their outage somewhere they don't live.
+	 */
+	const area = $derived(areaChoice === OTHER_AREA ? customArea.trim() : areaChoice);
 
-	/** Valid areas for the chosen island — the only options the picker offers. */
+	/** Curated areas for the chosen island, offered ahead of the free-text escape. */
 	const areaOptions = $derived(island ? areasForIsland(island) : []);
 	let stillOut = $state(true);
 	let description = $state('');
 	let photoDataUrl = $state<string | null>(null);
 	let photoError = $state('');
 	let coords = $state<{ lat: number; lng: number } | null>(null);
+	/**
+	 * Idempotency key for the report being composed. Minted once and reused by
+	 * every retry — manual or from the offline queue — so a submission whose
+	 * response was lost resolves to the report already stored instead of adding
+	 * a second one that the map would count as another reporter. Cleared only
+	 * when the form is reset for a genuinely new report.
+	 */
+	let attemptId: string | null = null;
 	let locating = $state(false);
 	let locationMsg = $state('');
 	let error = $state('');
@@ -89,37 +107,57 @@
 		// If the reporter picks an island while the GPS fix is pending, the
 		// late callback must not overwrite their explicit choice.
 		const islandAtRequest = island;
-		navigator.geolocation.getCurrentPosition(
-			(pos) => {
-				// Rounded before it ever leaves the device (~110 m).
-				coords = {
-					lat: roundCoord(pos.coords.latitude),
-					lng: roundCoord(pos.coords.longitude)
-				};
-				locating = false;
-				const guessed = nearestIsland(coords.lat, coords.lng);
-				if (guessed && island === islandAtRequest) {
-					// Island changed under us, so any area from the old island is stale.
-					if (guessed !== island) area = '';
-					island = guessed;
-					let place = guessed;
-					if (area === '') {
-						const near = nearestArea(guessed, coords.lat, coords.lng);
-						if (near && near.distanceKm <= AREA_SUGGEST_MAX_KM) {
-							area = near.area;
-							place = `${near.area}, ${guessed}`;
-						}
+
+		const onFix = (pos: GeolocationPosition): void => {
+			// Rounded before it ever leaves the device (~110 m).
+			coords = {
+				lat: roundCoord(pos.coords.latitude),
+				lng: roundCoord(pos.coords.longitude)
+			};
+			locating = false;
+			const guessed = nearestIsland(coords.lat, coords.lng);
+			if (guessed && island === islandAtRequest) {
+				// Island changed under us, so any area from the old island is stale.
+				if (guessed !== island) areaChoice = '';
+				island = guessed;
+				let place = guessed;
+				// Only ever fills a blank picker — never overwrites a choice the
+				// reporter already made, listed or typed.
+				if (areaChoice === '') {
+					const near = nearestArea(guessed, coords.lat, coords.lng);
+					if (near && near.distanceKm <= AREA_SUGGEST_MAX_KM) {
+						areaChoice = near.area;
+						place = `${near.area}, ${guessed}`;
 					}
-					locationMsg = `Approximate location attached ✓ — looks like ${place}`;
-				} else {
-					locationMsg = 'Approximate location attached ✓';
 				}
-			},
-			() => {
-				locating = false;
-				locationMsg = 'Could not get location — no problem, the area name is enough.';
-			},
-			{ enableHighAccuracy: false, timeout: 8000 }
+				locationMsg = `Approximate location attached ✓ — looks like ${place}`;
+			} else {
+				locationMsg = 'Approximate location attached ✓';
+			}
+		};
+
+		const onFail = (): void => {
+			locating = false;
+			// Say what actually happens next. "The area name is enough" read as
+			// reassurance, but the pin then lands on the middle of whichever area
+			// is picked — which is only right if that area is genuinely theirs.
+			locationMsg = 'Could not get your location — your report will be pinned to the middle of the area you pick.';
+		};
+
+		// A power cut takes the router down with it, so the coarse network-based
+		// lookup this used to try first has nothing to reach and times out —
+		// precisely during the outages the site exists for. Ask the GPS chip
+		// directly, accept a fix taken in the last few minutes, and allow enough
+		// time to answer; only then fall back to the network estimate.
+		navigator.geolocation.getCurrentPosition(
+			onFix,
+			() =>
+				navigator.geolocation.getCurrentPosition(onFix, onFail, {
+					enableHighAccuracy: false,
+					timeout: 10_000,
+					maximumAge: 600_000
+				}),
+			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 300_000 }
 		);
 	}
 
@@ -192,6 +230,10 @@
 		}
 		areaWarning = null;
 		step = 'sending';
+		// Minted once per composed report, so a manual retry after an error and
+		// the offline queue's own retry both carry the same key and the server
+		// can tell "send this again" from "this is a second report".
+		attemptId ??= crypto.randomUUID();
 		const payload = {
 			issueType,
 			island,
@@ -199,7 +241,8 @@
 			latitude: coords?.lat ?? null,
 			longitude: coords?.lng ?? null,
 			description: buildDescription(),
-			photoUrls: photoDataUrl ? [photoDataUrl] : []
+			photoUrls: photoDataUrl ? [photoDataUrl] : [],
+			clientReportId: attemptId
 		};
 		let res: Response;
 		try {
@@ -276,7 +319,10 @@
 						step = 'form';
 						issueType = null;
 						island = '';
-						area = '';
+						areaChoice = '';
+						customArea = '';
+						// A genuinely new report, so it gets its own idempotency key.
+						attemptId = null;
 						description = '';
 						photoDataUrl = null;
 						coords = null;
@@ -342,7 +388,10 @@
 						step = 'form';
 						issueType = null;
 						island = '';
-						area = '';
+						areaChoice = '';
+						customArea = '';
+						// A genuinely new report, so it gets its own idempotency key.
+						attemptId = null;
 						description = '';
 						photoDataUrl = null;
 						coords = null;
@@ -409,10 +458,13 @@
 					onchange={(e) => {
 						// Switching island must drop an area belonging to the old one,
 						// or a Nassau neighbourhood could be submitted under Grand Bahama.
+						// A typed area isn't tied to the list, so it survives the switch.
 						// Read the island off the event rather than the binding: this
 						// listener and bind:value both fire on `change`, and the
 						// binding is not guaranteed to have been applied yet.
-						if (!knownArea(e.currentTarget.value, area)) area = '';
+						if (areaChoice !== OTHER_AREA && !knownArea(e.currentTarget.value, areaChoice)) {
+							areaChoice = '';
+						}
 						areaWarning = null;
 					}}
 					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 {island
@@ -428,10 +480,10 @@
 			<label class="block">
 				<span class="mb-1 block text-xs font-semibold text-slate-500">Area / neighbourhood</span>
 				<select
-					bind:value={area}
+					bind:value={areaChoice}
 					onchange={() => (areaWarning = null)}
 					disabled={!island}
-					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 disabled:bg-slate-50 {area
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 disabled:bg-slate-50 {areaChoice
 						? ''
 						: 'text-slate-400'}"
 				>
@@ -441,9 +493,28 @@
 					{#each areaOptions as a (a)}
 						<option value={a}>{a}</option>
 					{/each}
+					<option value={OTHER_AREA}>My area isn't listed…</option>
 				</select>
 			</label>
 		</div>
+		{#if areaChoice === OTHER_AREA}
+			<label class="mt-3 block">
+				<span class="mb-1 block text-xs font-semibold text-slate-500">
+					Your area or neighbourhood
+				</span>
+				<input
+					type="text"
+					bind:value={customArea}
+					maxlength="80"
+					placeholder="e.g. Carmichael"
+					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
+				/>
+				<span class="mt-1 block text-[11px] text-slate-400">
+					We don't have this one mapped yet, so tap "Use my location" below to pin your report
+					accurately.
+				</span>
+			</label>
+		{/if}
 		<div class="mt-2 flex items-center gap-3">
 			<button
 				class="rounded-lg bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700 ring-1 ring-navy-100 hover:bg-navy-100 disabled:opacity-50"
@@ -542,7 +613,8 @@
 					<button
 						class="flex-1 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600"
 						onclick={() => {
-							area = areaWarning!.suggested;
+							// Always a listed settlement — it came from nearestArea().
+							areaChoice = areaWarning!.suggested;
 							submit(true);
 						}}
 					>
