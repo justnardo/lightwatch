@@ -330,26 +330,34 @@ export class SupabaseProvider implements DataProvider {
 		return count ?? 0;
 	}
 
-	async hasRecentAreaReport(
+	async recentAreaReportAt(
 		sessionId: string,
 		island: string,
 		area: string,
 		issueFamily: IssueFamily,
 		sinceIso: string
-	): Promise<boolean> {
+	): Promise<string | null> {
 		// Escape ilike wildcards so a % or _ typed into an area name can't
 		// broaden the match.
 		const areaPattern = area.replace(/([%_\\])/g, '\\$1');
-		const { count, error } = await this.db
+		const { data, error } = await this.db
 			.from('reports')
-			.select('id', { count: 'exact', head: true })
+			.select('created_at')
 			.eq('session_id', sessionId)
 			.eq('island', island)
 			.eq('issue_family', issueFamily)
 			.ilike('area', areaPattern)
-			.gte('created_at', sinceIso);
-		if (error) throw new Error(`hasRecentAreaReport: ${error.message}`);
-		return (count ?? 0) > 0;
+			.gte('created_at', sinceIso)
+			// A hidden report contributes nothing to the public map or the cluster
+			// count, so it can't stand in for this person's voice: absorbing on its
+			// behalf would both block a legitimate refile and tell the reporter
+			// they're "already counted" when they aren't.
+			.eq('is_hidden', false)
+			.order('created_at', { ascending: false })
+			.limit(1);
+		if (error) throw new Error(`recentAreaReportAt: ${error.message}`);
+		const rows = data as Array<{ created_at: string }>;
+		return rows.length > 0 ? rows[0].created_at : null;
 	}
 
 	async listAdminReports(range?: { fromIso?: string; toIso?: string }): Promise<Report[]> {
