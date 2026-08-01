@@ -58,6 +58,33 @@ describe('mapbox v6 provider', () => {
 		expect(url.searchParams.get('types')).not.toContain('poi');
 	});
 
+	it('biases ranking toward the chosen island', async () => {
+		// The live failure this guards: "bay street" on New Providence returned
+		// nothing, because Eleuthera, Harbour Island and Abaco each have a Bay
+		// Street, they filled the provider's result budget, and the island filter
+		// then discarded every one. Proximity tells the provider where we care
+		// about instead of filtering after the fact.
+		stubFetch([]);
+		await createMapboxProvider('pk.test').search('bay street', 'New Providence');
+		const url = new URL(vi.mocked(fetch).mock.calls[0][0] as URL);
+		// Mapbox takes lng,lat — the reverse of how we hold coordinates.
+		expect(url.searchParams.get('proximity')).toBe('-77.3504,25.0443');
+	});
+
+	it('omits proximity when no island is chosen', async () => {
+		stubFetch([]);
+		await createMapboxProvider('pk.test').search('bay street', null);
+		const url = new URL(vi.mocked(fetch).mock.calls[0][0] as URL);
+		expect(url.searchParams.get('proximity')).toBeNull();
+	});
+
+	it('asks for more results than it shows, since the island filter culls them', async () => {
+		stubFetch([]);
+		await createMapboxProvider('pk.test').search('bay street', 'New Providence');
+		const url = new URL(vi.mocked(fetch).mock.calls[0][0] as URL);
+		expect(Number(url.searchParams.get('limit'))).toBeGreaterThanOrEqual(10);
+	});
+
 	it('pulls the neighbourhood out of the nested v6 context', async () => {
 		stubFetch([NASSAU_ADDRESS]);
 		const [hit] = await createMapboxProvider('pk.test').search('bay street', 'New Providence');

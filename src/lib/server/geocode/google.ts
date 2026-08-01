@@ -12,7 +12,7 @@
 
 import { BAHAMAS_BOUNDS } from '$lib/constants';
 import type { PlaceSuggestion } from '$lib/types';
-import { toSuggestion, type GeocodeProvider } from './provider';
+import { islandCentre, PROVIDER_LIMIT, toSuggestion, type GeocodeProvider } from './provider';
 
 const ENDPOINT = 'https://places.googleapis.com/v1/places:searchText';
 const FIELD_MASK =
@@ -56,6 +56,7 @@ export function createGoogleProvider(apiKey: string): GeocodeProvider {
 	return {
 		name: 'google',
 		async search(query: string, island: string | null): Promise<PlaceSuggestion[]> {
+			const centre = islandCentre(island);
 			const res = await fetch(ENDPOINT, {
 				method: 'POST',
 				headers: {
@@ -65,15 +66,32 @@ export function createGoogleProvider(apiKey: string): GeocodeProvider {
 				},
 				body: JSON.stringify({
 					textQuery: query,
-					// Belt and braces: the region code biases, the rectangle restricts.
 					regionCode: 'BS',
-					locationRestriction: {
-						rectangle: {
-							low: { latitude: BAHAMAS_BOUNDS.minLat, longitude: BAHAMAS_BOUNDS.minLng },
-							high: { latitude: BAHAMAS_BOUNDS.maxLat, longitude: BAHAMAS_BOUNDS.maxLng }
-						}
-					},
-					maxResultCount: 8
+					// searchText takes locationBias OR locationRestriction, not both.
+					// With an island chosen, biasing toward it matters more than the
+					// country rectangle: several islands share street names, and
+					// without the bias the wrong island's match fills the result
+					// budget and the island filter discards everything. Results are
+					// still bounds-checked against The Bahamas in toSuggestion, so
+					// dropping the rectangle here doesn't widen what can be returned.
+					...(centre
+						? {
+								locationBias: {
+									circle: {
+										center: { latitude: centre[0], longitude: centre[1] },
+										radius: 50_000
+									}
+								}
+							}
+						: {
+								locationRestriction: {
+									rectangle: {
+										low: { latitude: BAHAMAS_BOUNDS.minLat, longitude: BAHAMAS_BOUNDS.minLng },
+										high: { latitude: BAHAMAS_BOUNDS.maxLat, longitude: BAHAMAS_BOUNDS.maxLng }
+									}
+								}
+							}),
+					maxResultCount: PROVIDER_LIMIT
 				})
 			});
 			if (!res.ok) throw new Error(`google places: ${res.status}`);

@@ -16,7 +16,7 @@
 
 import { BAHAMAS_BOUNDS } from '$lib/constants';
 import type { PlaceSuggestion } from '$lib/types';
-import { toSuggestion, type GeocodeProvider } from './provider';
+import { islandCentre, PROVIDER_LIMIT, toSuggestion, type GeocodeProvider } from './provider';
 
 const ENDPOINT = 'https://api.mapbox.com/search/geocode/v6/forward';
 
@@ -79,7 +79,13 @@ export function createMapboxProvider(token: string): GeocodeProvider {
 			);
 			url.searchParams.set('types', 'address,street,neighborhood,locality,place');
 			url.searchParams.set('autocomplete', 'true');
-			url.searchParams.set('limit', '8');
+			url.searchParams.set('limit', String(PROVIDER_LIMIT));
+			// Rank toward the island the reporter picked. Without this, "bay
+			// street" on New Providence came back empty: Eleuthera, Harbour Island
+			// and Abaco each have one, they filled the result budget, and the
+			// island filter then dropped all of them.
+			const centre = islandCentre(island);
+			if (centre) url.searchParams.set('proximity', `${centre[1]},${centre[0]}`);
 
 			const res = await fetch(url);
 			if (!res.ok) throw new Error(`mapbox: ${res.status}`);
