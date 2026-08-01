@@ -366,3 +366,35 @@ describe('DemoProvider', () => {
 		expect(members.every((m) => m.status === 'resolved')).toBe(true);
 	});
 });
+
+describe('hasRecentAreaReport (duplicate-confirm absorption)', () => {
+	it('matches same session + island + area within the window, case-insensitively', async () => {
+		const provider = new DemoProvider();
+		await provider.createReport({
+			sessionId: 'dup-1',
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Pinewood Gardens'
+		});
+		const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+		expect(
+			await provider.hasRecentAreaReport('dup-1', 'New Providence', 'pinewood gardens', hourAgo)
+		).toBe(true);
+		// Different session, different area, or an expired window: no match.
+		expect(
+			await provider.hasRecentAreaReport('dup-2', 'New Providence', 'Pinewood Gardens', hourAgo)
+		).toBe(false);
+		expect(await provider.hasRecentAreaReport('dup-1', 'New Providence', 'Winton', hourAgo)).toBe(
+			false
+		);
+		expect(
+			await provider.hasRecentAreaReport(
+				'dup-1',
+				'New Providence',
+				'Pinewood Gardens',
+				new Date(Date.now() + 60_000).toISOString()
+			)
+		).toBe(false);
+	});
+});

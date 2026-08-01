@@ -7,6 +7,7 @@
 	import NoticeTicker from '$lib/components/NoticeTicker.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
+	import { getConfirmedMap, markConfirmed } from '$lib/confirmed';
 	import { EVENT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import { areaPath } from '$lib/slug';
@@ -64,11 +65,7 @@
 		if (!browser) return;
 		const poll = setInterval(refresh, 30_000);
 		const tick = setInterval(() => (now = Date.now()), 5_000);
-		try {
-			confirmed = JSON.parse(localStorage.getItem('lw-confirmed') ?? '{}');
-		} catch {
-			// corrupt storage — start fresh
-		}
+		confirmed = getConfirmedMap();
 		return () => {
 			clearInterval(poll);
 			clearInterval(tick);
@@ -106,8 +103,7 @@
 				};
 				return;
 			}
-			confirmed = { ...confirmed, [event.id]: true };
-			localStorage.setItem('lw-confirmed', JSON.stringify(confirmed));
+			confirmed = markConfirmed(event.id);
 			await refresh();
 		} catch {
 			confirmError = { id: event.id, message: 'Network error — please try again.' };

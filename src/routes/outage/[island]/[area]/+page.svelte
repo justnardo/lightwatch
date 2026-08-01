@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import AreaAlertBell from '$lib/components/AreaAlertBell.svelte';
+	import { getConfirmedMap, markConfirmed } from '$lib/confirmed';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -16,10 +18,18 @@
 	);
 
 	// One-tap confirmation, same contract as the live-map sidebar: a minimal
-	// report the clustering engine attaches to this area.
+	// report the clustering engine attaches to this area. `lw-confirmed` is
+	// shared with the sidebar and report form, so someone who already
+	// reported this outage sees "already counted" instead of the button.
 	let confirming = $state(false);
 	let confirmedHere = $state(false);
+	let alreadyCounted = $state(false);
 	let confirmError = $state('');
+
+	$effect(() => {
+		if (!browser || !primary) return;
+		confirmedHere = getConfirmedMap()[primary.id] === true;
+	});
 
 	async function confirmOutage(): Promise<void> {
 		if (!primary || confirming || confirmedHere) return;
@@ -42,7 +52,9 @@
 				confirmError = body.error ?? 'Could not confirm — please try again.';
 				return;
 			}
+			alreadyCounted = body.alreadyCounted === true;
 			confirmedHere = true;
+			markConfirmed(body.event?.id ?? primary.id);
 		} catch {
 			confirmError = 'Network error — please try again.';
 		} finally {
@@ -139,7 +151,9 @@
 			{#if hasOngoing}
 				{#if confirmedHere}
 					<p class="mt-4 text-sm font-bold text-emerald-600">
-						✓ Confirmed — thanks for helping verify this
+						{alreadyCounted
+							? '✓ You already reported this outage — you only count once, but sharing below helps.'
+							: '✓ Confirmed — thanks for helping verify this'}
 					</p>
 				{:else}
 					<button

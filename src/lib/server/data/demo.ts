@@ -446,6 +446,22 @@ export class DemoProvider implements DataProvider {
 		).length;
 	}
 
+	async hasRecentAreaReport(
+		sessionId: string,
+		island: string,
+		area: string,
+		sinceIso: string
+	): Promise<boolean> {
+		const areaLower = area.toLowerCase();
+		return this.reports.some(
+			(r) =>
+				r.sessionId === sessionId &&
+				r.island === island &&
+				r.area.toLowerCase() === areaLower &&
+				r.createdAt >= sinceIso
+		);
+	}
+
 	// ---- admin ---------------------------------------------------------------
 
 	async listAdminReports(): Promise<Report[]> {
