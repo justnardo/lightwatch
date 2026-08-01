@@ -44,16 +44,20 @@ export interface DataProvider {
 	createReport(input: NewReportInput): Promise<{ report: PublicReport; event: OutageEvent | null }>;
 	/** Reports created by this session since the given timestamp (rate limiting). */
 	countRecentReports(sessionId: string, sinceMs: number): Promise<number>;
-	/** Whether this session already reported this island/area (case-insensitive)
-	 * in the same issue family since the given time — used to absorb duplicate
-	 * one-tap confirms without swallowing reports about a different problem. */
-	hasRecentAreaReport(
+	/** When this session last reported this island/area (case-insensitive) in the
+	 * same issue family since the given time, or null if it hasn't — used to
+	 * absorb duplicate one-tap confirms without swallowing reports about a
+	 * different problem. Returns the timestamp rather than a boolean so the
+	 * reporter can be told *when* they already reported: "you filed this at
+	 * 8:13pm" answers "did my report go through?" in a way "already counted"
+	 * does not. */
+	recentAreaReportAt(
 		sessionId: string,
 		island: string,
 		area: string,
 		issueFamily: IssueFamily,
 		sinceIso: string
-	): Promise<boolean>;
+	): Promise<string | null>;
 
 	/** Admin surfaces — exact coordinates, hidden/flagged included. An
 	 * optional created_at window (fromIso inclusive, toIso exclusive) is

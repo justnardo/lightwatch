@@ -124,7 +124,14 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	if (isBareConfirm) {
 		const since = new Date(Date.now() - CLUSTER_WINDOW_HOURS * 3600_000).toISOString();
 		const family = familyOf(input.issueType);
-		if (await provider.hasRecentAreaReport(sessionId, input.island, input.area, family, since)) {
+		const reportedAt = await provider.recentAreaReportAt(
+			sessionId,
+			input.island,
+			input.area,
+			family,
+			since
+		);
+		if (reportedAt !== null) {
 			const areaLower = input.area.toLowerCase();
 			const candidates = (await provider.listOutageEvents()).filter(
 				(e) =>
@@ -140,6 +147,10 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 			return json({
 				ok: true,
 				alreadyCounted: true,
+				// When they filed it, so the form can say "you reported this at
+				// 8:13pm" rather than leaving them wondering whether the submission
+				// worked. Silence here reads as a lost report.
+				alreadyReportedAt: reportedAt,
 				report: null,
 				event,
 				clustered: event !== null && event.status === 'active'

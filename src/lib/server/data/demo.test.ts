@@ -383,10 +383,10 @@ describe('DemoProvider', () => {
 	});
 });
 
-describe('hasRecentAreaReport (duplicate-confirm absorption)', () => {
+describe('recentAreaReportAt (duplicate-confirm absorption)', () => {
 	it('matches same session + island + area within the window, case-insensitively', async () => {
 		const provider = new DemoProvider();
-		await provider.createReport({
+		const { report } = await provider.createReport({
 			sessionId: 'dup-1',
 			source: 'web',
 			issueType: 'power_outage',
@@ -394,46 +394,65 @@ describe('hasRecentAreaReport (duplicate-confirm absorption)', () => {
 			area: 'Pinewood Gardens'
 		});
 		const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+		// The timestamp comes back, not just a boolean — the form tells the
+		// reporter *when* they already reported this area.
 		expect(
-			await provider.hasRecentAreaReport(
+			await provider.recentAreaReportAt(
 				'dup-1',
 				'New Providence',
 				'pinewood gardens',
 				'power_loss',
 				hourAgo
 			)
-		).toBe(true);
+		).toBe(report.createdAt);
 		// Different session, area, issue family, or an expired window: no match.
 		expect(
-			await provider.hasRecentAreaReport(
+			await provider.recentAreaReportAt(
 				'dup-2',
 				'New Providence',
 				'Pinewood Gardens',
 				'power_loss',
 				hourAgo
 			)
-		).toBe(false);
+		).toBeNull();
 		expect(
-			await provider.hasRecentAreaReport('dup-1', 'New Providence', 'Winton', 'power_loss', hourAgo)
-		).toBe(false);
+			await provider.recentAreaReportAt('dup-1', 'New Providence', 'Winton', 'power_loss', hourAgo)
+		).toBeNull();
 		expect(
-			await provider.hasRecentAreaReport(
+			await provider.recentAreaReportAt(
 				'dup-1',
 				'New Providence',
 				'Pinewood Gardens',
 				'streetlight',
 				hourAgo
 			)
-		).toBe(false);
+		).toBeNull();
 		expect(
-			await provider.hasRecentAreaReport(
+			await provider.recentAreaReportAt(
 				'dup-1',
 				'New Providence',
 				'Pinewood Gardens',
 				'power_loss',
 				new Date(Date.now() + 60_000).toISOString()
 			)
-		).toBe(false);
+		).toBeNull();
+	});
+
+	it('returns the most recent match when the session reported the area twice', async () => {
+		const provider = new DemoProvider();
+		const base = {
+			sessionId: 'dup-3',
+			source: 'web' as const,
+			issueType: 'power_outage' as const,
+			island: 'New Providence',
+			area: 'Winton'
+		};
+		await provider.createReport({ ...base, description: 'first' });
+		const { report: second } = await provider.createReport({ ...base, description: 'second' });
+		const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+		expect(
+			await provider.recentAreaReportAt('dup-3', 'New Providence', 'Winton', 'power_loss', hourAgo)
+		).toBe(second.createdAt);
 	});
 });
 

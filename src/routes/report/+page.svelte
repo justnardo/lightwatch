@@ -110,6 +110,9 @@
 	let error = $state('');
 	let areaWarning = $state<{ typed: string; suggested: string } | null>(null);
 	let resultEvent = $state<OutageEvent | null>(null);
+	/** Set when the server absorbed this as a repeat of a report already filed. */
+	let alreadyCounted = $state(false);
+	let alreadyReportedAt = $state<string | null>(null);
 	let queuedOffline = $state(false);
 	let pendingQueued = $state(0);
 
@@ -358,6 +361,13 @@
 				return;
 			}
 			resultEvent = body.event;
+			// The server absorbs a bare re-report of an area this session already
+			// filed within the cluster window. That is deliberate — it is what
+			// stops one person inflating a cluster — but the form used to show
+			// "Report received" regardless, so an absorbed submission looked
+			// identical to a new one and read as a report that vanished.
+			alreadyCounted = body.alreadyCounted === true;
+			alreadyReportedAt = typeof body.alreadyReportedAt === 'string' ? body.alreadyReportedAt : null;
 			// Remember locally that this person is counted for this cluster, so
 			// the map sidebar and area page offer "✓ already counted" instead of
 			// a confirm button for their own report.
@@ -417,6 +427,8 @@
 						locationMsg = '';
 						areaWarning = null;
 						resultEvent = null;
+						alreadyCounted = false;
+						alreadyReportedAt = null;
 						queuedOffline = false;
 					}}
 				>
@@ -426,12 +438,37 @@
 		</div>
 	{:else if step === 'done'}
 		<div class="rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
-			<div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-3xl">
-				✅
+			<div
+				class="mx-auto flex h-14 w-14 items-center justify-center rounded-full text-3xl {alreadyCounted
+					? 'bg-sky-100'
+					: 'bg-green-100'}"
+			>
+				{alreadyCounted ? '👍' : '✅'}
 			</div>
-			<h1 class="mt-3 text-xl font-extrabold text-navy-800">Report received — thank you!</h1>
+			<h1 class="mt-3 text-xl font-extrabold text-navy-800">
+				{alreadyCounted ? "You're already counted" : 'Report received — thank you!'}
+			</h1>
 
-			{#if resultEvent && resultEvent.status === 'active'}
+			{#if alreadyCounted}
+				<!--
+					Nothing new was written: the server absorbed this because the same
+					browser already reported this area inside the cluster window, which
+					is what stops one person inflating a cluster. Saying so beats a
+					generic success message that makes a real, already-filed report look
+					like it disappeared.
+				-->
+				<p class="mt-2 text-sm leading-relaxed text-slate-600">
+					You already reported <b>{area}</b>{alreadyReportedAt
+						? ` at ${new Date(alreadyReportedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+						: ''}, so we haven't added a second one — your report is already on the map and counted
+					toward this area.
+				</p>
+				<p class="mt-2 text-xs leading-relaxed text-slate-500">
+					Counting each person once is what makes a verified outage mean something. If something has
+					<b>changed</b> — the power came back, or there's damage to describe — report again and add
+					a note or photo, and that one will go through.
+				</p>
+			{:else if resultEvent && resultEvent.status === 'active'}
 				<p class="mt-2 text-sm leading-relaxed text-slate-600">
 					Your area <b>{resultEvent.area}</b> is now a
 					<span class="font-bold text-gold-600">verified outage cluster</span> with
@@ -489,6 +526,8 @@
 						locationMsg = '';
 						areaWarning = null;
 						resultEvent = null;
+						alreadyCounted = false;
+						alreadyReportedAt = null;
 					}}
 				>
 					Submit another report

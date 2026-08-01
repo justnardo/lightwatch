@@ -507,22 +507,26 @@ export class DemoProvider implements DataProvider {
 		).length;
 	}
 
-	async hasRecentAreaReport(
+	async recentAreaReportAt(
 		sessionId: string,
 		island: string,
 		area: string,
 		issueFamily: IssueFamily,
 		sinceIso: string
-	): Promise<boolean> {
+	): Promise<string | null> {
 		const areaLower = area.toLowerCase();
-		return this.reports.some(
-			(r) =>
-				r.sessionId === sessionId &&
-				r.island === island &&
-				r.issueFamily === issueFamily &&
-				r.area.toLowerCase() === areaLower &&
-				r.createdAt >= sinceIso
-		);
+		const matches = this.reports
+			.filter(
+				(r) =>
+					r.sessionId === sessionId &&
+					r.island === island &&
+					r.issueFamily === issueFamily &&
+					r.area.toLowerCase() === areaLower &&
+					r.createdAt >= sinceIso
+			)
+			.map((r) => r.createdAt)
+			.sort();
+		return matches.length > 0 ? matches[matches.length - 1] : null;
 	}
 
 	// ---- admin ---------------------------------------------------------------
