@@ -71,8 +71,9 @@ describe('DemoProvider', () => {
 			latitude: 25.0403987,
 			longitude: -77.2967123
 		});
-		expect(report.latitude).toBe(25.04);
-		expect(report.longitude).toBe(-77.297);
+		// Public output is rounded to ~11 m — the right block, not a doorstep.
+		expect(report.latitude).toBe(25.0404);
+		expect(report.longitude).toBe(-77.2967);
 
 		await provider.setReportHidden(report.id, true);
 		const publicReports = await provider.listPublicReports();

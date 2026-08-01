@@ -4,6 +4,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
 	import { flushQueuedReports, pendingReportCount, queueReport } from '$lib/offlineQueue';
+	import PlacePicker from '$lib/components/PlacePicker.svelte';
 	import {
 		AREA_MISMATCH_KM,
 		AREA_SUGGEST_MAX_KM,
@@ -11,16 +12,15 @@
 		ISSUE_TYPES,
 		RESTORED_PREFIX,
 		areaCoords,
-		areasForIsland,
 		distanceKm,
 		knownArea,
 		nearestArea,
 		nearestIsland,
-		roundCoord
+		preciseCoord
 	} from '$lib/constants';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
 	import { areaPath } from '$lib/slug';
-	import type { IssueType, OutageEvent } from '$lib/types';
+	import type { IssueType, OutageEvent, PlaceSuggestion } from '$lib/types';
 	import { page } from '$app/state';
 
 	type Step = 'form' | 'sending' | 'done';
@@ -34,22 +34,18 @@
 	let issueType = $state<IssueType | null>(null);
 	const startIsland = (ISLANDS as readonly string[]).includes(prefillIsland) ? prefillIsland : '';
 	let island = $state(startIsland);
-	/** Sentinel option for "my neighbourhood isn't on this list". */
-	const OTHER_AREA = '__other__';
 	// Only a real area OF THAT ISLAND survives the prefill — a hand-edited
 	// ?area= can't smuggle another island's neighbourhood into the form.
-	let areaChoice = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
-	let customArea = $state('');
+	let placeText = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
+	/** Set when a suggestion is picked; null while the text is free-typed. */
+	let place = $state<PlaceSuggestion | null>(null);
 	/**
-	 * The area actually submitted. The curated list will never cover every
-	 * settlement in The Bahamas, so someone whose neighbourhood is missing types
-	 * it in rather than being forced to pick a listed one — which would file
-	 * their outage somewhere they don't live.
+	 * The area actually submitted — the coarse settlement, never the street. A
+	 * picked suggestion carries its own; free text is taken at face value. Areas
+	 * are the clustering key, so a street address here would give every reporter
+	 * a cluster of one and nothing would ever reach verified.
 	 */
-	const area = $derived(areaChoice === OTHER_AREA ? customArea.trim() : areaChoice);
-
-	/** Curated areas for the chosen island, offered ahead of the free-text escape. */
-	const areaOptions = $derived(island ? areasForIsland(island) : []);
+	const area = $derived(place ? place.area : placeText.trim());
 	let stillOut = $state(true);
 	let description = $state('');
 	let photoDataUrl = $state<string | null>(null);
@@ -109,30 +105,35 @@
 		const islandAtRequest = island;
 
 		const onFix = (pos: GeolocationPosition): void => {
-			// Rounded before it ever leaves the device (~110 m).
+			// Kept to ~1 m: the device measured it, and a pin that names the wrong
+			// street helps nobody. The public map rounds this to ~11 m on the way
+			// out (see roundCoord), so the precision never reaches the public feed.
 			coords = {
-				lat: roundCoord(pos.coords.latitude),
-				lng: roundCoord(pos.coords.longitude)
+				lat: preciseCoord(pos.coords.latitude),
+				lng: preciseCoord(pos.coords.longitude)
 			};
 			locating = false;
 			const guessed = nearestIsland(coords.lat, coords.lng);
 			if (guessed && island === islandAtRequest) {
-				// Island changed under us, so any area from the old island is stale.
-				if (guessed !== island) areaChoice = '';
+				// Island changed under us, so an area from the old island is stale.
+				if (guessed !== island) {
+					placeText = '';
+					place = null;
+				}
 				island = guessed;
-				let place = guessed;
-				// Only ever fills a blank picker — never overwrites a choice the
-				// reporter already made, listed or typed.
-				if (areaChoice === '') {
+				let where = guessed;
+				// Only ever fills a blank field — never overwrites what the reporter
+				// typed or picked themselves.
+				if (placeText.trim() === '') {
 					const near = nearestArea(guessed, coords.lat, coords.lng);
 					if (near && near.distanceKm <= AREA_SUGGEST_MAX_KM) {
-						areaChoice = near.area;
-						place = `${near.area}, ${guessed}`;
+						placeText = near.area;
+						where = `${near.area}, ${guessed}`;
 					}
 				}
-				locationMsg = `Approximate location attached ✓ — looks like ${place}`;
+				locationMsg = `Location attached ✓ — looks like ${where}`;
 			} else {
-				locationMsg = 'Approximate location attached ✓';
+				locationMsg = 'Location attached ✓';
 			}
 		};
 
@@ -159,6 +160,16 @@
 				}),
 			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 300_000 }
 		);
+	}
+
+	/**
+	 * A picked suggestion is an explicit statement of where the outage is, so it
+	 * sets the pin — overriding any earlier device fix, which may be stale or
+	 * simply wherever the reporter happened to be standing.
+	 */
+	function onPlaceSelected(suggestion: PlaceSuggestion): void {
+		coords = { lat: suggestion.latitude, lng: suggestion.longitude };
+		locationMsg = '';
 	}
 
 	function onPhotoChange(e: Event): void {
@@ -319,8 +330,8 @@
 						step = 'form';
 						issueType = null;
 						island = '';
-						areaChoice = '';
-						customArea = '';
+						placeText = '';
+						place = null;
 						// A genuinely new report, so it gets its own idempotency key.
 						attemptId = null;
 						description = '';
@@ -388,8 +399,8 @@
 						step = 'form';
 						issueType = null;
 						island = '';
-						areaChoice = '';
-						customArea = '';
+						placeText = '';
+						place = null;
 						// A genuinely new report, so it gets its own idempotency key.
 						attemptId = null;
 						description = '';
@@ -456,14 +467,17 @@
 				<select
 					bind:value={island}
 					onchange={(e) => {
-						// Switching island must drop an area belonging to the old one,
-						// or a Nassau neighbourhood could be submitted under Grand Bahama.
-						// A typed area isn't tied to the list, so it survives the switch.
+						// A picked suggestion carries its own island, so switching away
+						// invalidates both it and the pin it set. Free text is not tied to
+						// any island's list and survives — the server's cross-island guard
+						// still catches a name that belongs somewhere else.
 						// Read the island off the event rather than the binding: this
 						// listener and bind:value both fire on `change`, and the
 						// binding is not guaranteed to have been applied yet.
-						if (areaChoice !== OTHER_AREA && !knownArea(e.currentTarget.value, areaChoice)) {
-							areaChoice = '';
+						if (place && place.island !== e.currentTarget.value) {
+							place = null;
+							placeText = '';
+							coords = null;
 						}
 						areaWarning = null;
 					}}
@@ -477,44 +491,15 @@
 					{/each}
 				</select>
 			</label>
-			<label class="block">
-				<span class="mb-1 block text-xs font-semibold text-slate-500">Area / neighbourhood</span>
-				<select
-					bind:value={areaChoice}
-					onchange={() => (areaWarning = null)}
-					disabled={!island}
-					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400 disabled:bg-slate-50 {areaChoice
-						? ''
-						: 'text-slate-400'}"
-				>
-					<option value="" disabled>
-						{island ? 'Select your area' : 'Choose an island first'}
-					</option>
-					{#each areaOptions as a (a)}
-						<option value={a}>{a}</option>
-					{/each}
-					<option value={OTHER_AREA}>My area isn't listed…</option>
-				</select>
-			</label>
+			<PlacePicker
+				bind:island
+				bind:text={placeText}
+				bind:selected={place}
+				{locating}
+				onuselocation={useMyLocation}
+				onselect={onPlaceSelected}
+			/>
 		</div>
-		{#if areaChoice === OTHER_AREA}
-			<label class="mt-3 block">
-				<span class="mb-1 block text-xs font-semibold text-slate-500">
-					Your area or neighbourhood
-				</span>
-				<input
-					type="text"
-					bind:value={customArea}
-					maxlength="80"
-					placeholder="e.g. Carmichael"
-					class="w-full rounded-xl border-slate-200 text-sm focus:border-gold-400 focus:ring-gold-400"
-				/>
-				<span class="mt-1 block text-[11px] text-slate-400">
-					We don't have this one mapped yet, so tap "Use my location" below to pin your report
-					accurately.
-				</span>
-			</label>
-		{/if}
 		<div class="mt-2 flex items-center gap-3">
 			<button
 				class="rounded-lg bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700 ring-1 ring-navy-100 hover:bg-navy-100 disabled:opacity-50"
@@ -528,7 +513,7 @@
 			{/if}
 		</div>
 		<p class="mt-1 text-[11px] text-slate-400">
-			Your location is rounded to about 110 m on your device before it's sent — your exact address
+			The public map shows your report rounded to about 11 m — the right block, never your exact address
 			stays private.
 		</p>
 
@@ -614,7 +599,8 @@
 						class="flex-1 rounded-lg bg-navy-700 px-3 py-2 text-xs font-bold text-white hover:bg-navy-600"
 						onclick={() => {
 							// Always a listed settlement — it came from nearestArea().
-							areaChoice = areaWarning!.suggested;
+							placeText = areaWarning!.suggested;
+							place = null;
 							submit(true);
 						}}
 					>
