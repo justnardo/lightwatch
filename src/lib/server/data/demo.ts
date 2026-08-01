@@ -522,7 +522,10 @@ export class DemoProvider implements DataProvider {
 					r.island === island &&
 					r.issueFamily === issueFamily &&
 					r.area.toLowerCase() === areaLower &&
-					r.createdAt >= sinceIso
+					r.createdAt >= sinceIso &&
+					// A hidden report contributes nothing to the public map or the
+					// cluster count, so it can't stand in for this person's voice.
+					!r.isHidden
 			)
 			.map((r) => r.createdAt)
 			.sort();

@@ -438,6 +438,40 @@ describe('recentAreaReportAt (duplicate-confirm absorption)', () => {
 		).toBeNull();
 	});
 
+	it('ignores a hidden report, so moderation does not lock the reporter out', async () => {
+		const provider = new DemoProvider();
+		const { report } = await provider.createReport({
+			sessionId: 'dup-hidden',
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Winton'
+		});
+		const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+		expect(
+			await provider.recentAreaReportAt(
+				'dup-hidden',
+				'New Providence',
+				'Winton',
+				'power_loss',
+				hourAgo
+			)
+		).toBe(report.createdAt);
+		// Hidden reports are off the map and out of the count, so they can't
+		// stand in for this person's voice — otherwise moderating one away
+		// would silently bar them from reporting again for three hours.
+		await provider.setReportHidden(report.id, true);
+		expect(
+			await provider.recentAreaReportAt(
+				'dup-hidden',
+				'New Providence',
+				'Winton',
+				'power_loss',
+				hourAgo
+			)
+		).toBeNull();
+	});
+
 	it('returns the most recent match when the session reported the area twice', async () => {
 		const provider = new DemoProvider();
 		const base = {

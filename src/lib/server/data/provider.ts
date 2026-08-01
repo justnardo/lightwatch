@@ -47,7 +47,9 @@ export interface DataProvider {
 	/** When this session last reported this island/area (case-insensitive) in the
 	 * same issue family since the given time, or null if it hasn't — used to
 	 * absorb duplicate one-tap confirms without swallowing reports about a
-	 * different problem. Returns the timestamp rather than a boolean so the
+	 * different problem. Hidden reports are ignored: they are off the map and
+	 * out of the cluster count, so absorbing on their behalf would block a
+	 * legitimate refile. Returns the timestamp rather than a boolean so the
 	 * reporter can be told *when* they already reported: "you filed this at
 	 * 8:13pm" answers "did my report go through?" in a way "already counted"
 	 * does not. */

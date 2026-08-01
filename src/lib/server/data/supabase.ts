@@ -348,6 +348,11 @@ export class SupabaseProvider implements DataProvider {
 			.eq('issue_family', issueFamily)
 			.ilike('area', areaPattern)
 			.gte('created_at', sinceIso)
+			// A hidden report contributes nothing to the public map or the cluster
+			// count, so it can't stand in for this person's voice: absorbing on its
+			// behalf would both block a legitimate refile and tell the reporter
+			// they're "already counted" when they aren't.
+			.eq('is_hidden', false)
 			.order('created_at', { ascending: false })
 			.limit(1);
 		if (error) throw new Error(`recentAreaReportAt: ${error.message}`);
