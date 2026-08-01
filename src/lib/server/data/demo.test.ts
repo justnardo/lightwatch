@@ -379,22 +379,115 @@ describe('hasRecentAreaReport (duplicate-confirm absorption)', () => {
 		});
 		const hourAgo = new Date(Date.now() - 3600_000).toISOString();
 		expect(
-			await provider.hasRecentAreaReport('dup-1', 'New Providence', 'pinewood gardens', hourAgo)
+			await provider.hasRecentAreaReport(
+				'dup-1',
+				'New Providence',
+				'pinewood gardens',
+				'power_loss',
+				hourAgo
+			)
 		).toBe(true);
-		// Different session, different area, or an expired window: no match.
+		// Different session, area, issue family, or an expired window: no match.
 		expect(
-			await provider.hasRecentAreaReport('dup-2', 'New Providence', 'Pinewood Gardens', hourAgo)
+			await provider.hasRecentAreaReport(
+				'dup-2',
+				'New Providence',
+				'Pinewood Gardens',
+				'power_loss',
+				hourAgo
+			)
 		).toBe(false);
-		expect(await provider.hasRecentAreaReport('dup-1', 'New Providence', 'Winton', hourAgo)).toBe(
-			false
-		);
+		expect(
+			await provider.hasRecentAreaReport('dup-1', 'New Providence', 'Winton', 'power_loss', hourAgo)
+		).toBe(false);
 		expect(
 			await provider.hasRecentAreaReport(
 				'dup-1',
 				'New Providence',
 				'Pinewood Gardens',
+				'streetlight',
+				hourAgo
+			)
+		).toBe(false);
+		expect(
+			await provider.hasRecentAreaReport(
+				'dup-1',
+				'New Providence',
+				'Pinewood Gardens',
+				'power_loss',
 				new Date(Date.now() + 60_000).toISOString()
 			)
 		).toBe(false);
+	});
+});
+
+describe('restoration signals ("[Power restored]" reports)', () => {
+	const winton = {
+		source: 'web' as const,
+		issueType: 'power_outage' as const,
+		island: 'New Providence',
+		area: 'Winton'
+	};
+
+	it('never verify or extend an outage cluster', async () => {
+		const provider = new DemoProvider();
+		await provider.createReport({ ...winton, sessionId: 'r1' });
+		await provider.createReport({ ...winton, sessionId: 'r2' });
+		// A third DISTINCT person saying "power came back" must not verify.
+		const { event } = await provider.createReport({
+			...winton,
+			sessionId: 'r3',
+			description: '[Power restored] all good now'
+		});
+		expect(event?.uniqueReporterCount).toBe(2);
+		expect(event?.status).toBe('monitoring');
+	});
+
+	it('never start a new cluster on their own', async () => {
+		const provider = new DemoProvider();
+		const { event } = await provider.createReport({
+			...winton,
+			area: 'Quiet Corner',
+			sessionId: 'r9',
+			description: '[Power restored]'
+		});
+		expect(event).toBeNull();
+	});
+});
+
+describe('requeueAlert', () => {
+	it('returns a failed alert to the outbox at most twice', async () => {
+		const provider = new DemoProvider();
+		await provider.followArea('12425550030', 'New Providence', 'Winton');
+		await provider.createReport({
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Winton',
+			sessionId: 'a'
+		});
+		await provider.createReport({
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Winton',
+			sessionId: 'b'
+		});
+		await provider.createReport({
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Winton',
+			sessionId: 'c'
+		});
+		const [alert] = await provider.takePendingAlerts(10);
+		expect(alert).toBeDefined();
+
+		await provider.requeueAlert(alert.id); // attempt 2
+		expect((await provider.takePendingAlerts(10)).length).toBe(1);
+		await provider.requeueAlert(alert.id); // attempt 3
+		expect((await provider.takePendingAlerts(10)).length).toBe(1);
+		await provider.requeueAlert(alert.id); // exhausted — stays consumed
+		expect((await provider.takePendingAlerts(10)).length).toBe(0);
 	});
 });

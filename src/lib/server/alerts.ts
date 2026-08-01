@@ -87,7 +87,15 @@ export async function drainAlerts(
 				await send(alert.phone, alertText(alert));
 			}
 		} catch (err) {
-			console.error(`[alerts] send to ${alert.phone} failed:`, err);
+			// Transient failure — put it back for the next drain rather than
+			// silently dropping the notification. Requeue is attempt-bounded so
+			// a permanently broken destination can't loop forever.
+			console.error(`[alerts] send to ${alert.phone} failed, requeueing:`, err);
+			try {
+				await provider.requeueAlert(alert.id);
+			} catch (requeueErr) {
+				console.error(`[alerts] requeue of ${alert.id} failed:`, requeueErr);
+			}
 			continue;
 		}
 		if (!isPushDevice && alert.kind === 'possibly_restored') {

@@ -7,7 +7,14 @@
  * lifetime of the server process.
  */
 
-import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord, VERIFY_THRESHOLD } from '$lib/constants';
+import {
+	fallbackCoords,
+	familyOf,
+	REPORT_TTL_HOURS,
+	RESTORED_PREFIX,
+	roundCoord,
+	VERIFY_THRESHOLD
+} from '$lib/constants';
 import type {
 	AdminAnalytics,
 	AreaAlert,
@@ -16,6 +23,7 @@ import type {
 	ContactMessage,
 	EventStatus,
 	HistoryStats,
+	IssueFamily,
 	NewReportInput,
 	Notice,
 	OutageEvent,
@@ -158,6 +166,15 @@ export class DemoProvider implements DataProvider {
 		return pending;
 	}
 
+	async requeueAlert(id: string): Promise<void> {
+		const alert = this.alerts.find((a) => a.id === id);
+		if (!alert) return;
+		// Bounded: after 3 total attempts the alert stays consumed.
+		if ((alert.attempts ?? 0) >= 2) return;
+		alert.attempts = (alert.attempts ?? 0) + 1;
+		alert.sentAt = null;
+	}
+
 	async listFollowers(): Promise<AreaFollower[]> {
 		return [...this.followers].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 	}
@@ -237,6 +254,12 @@ export class DemoProvider implements DataProvider {
 		}
 
 		let event = assignToEvent(report, this.events, now);
+		// A restoration signal attaches to an open cluster (so it's visible in
+		// context) but never starts one — "power came back" with no known
+		// outage is not an outage.
+		if (!event && report.status === 'resolved') {
+			return null;
+		}
 		if (!event) {
 			this.eventSeq += 1;
 			event = {
@@ -426,7 +449,9 @@ export class DemoProvider implements DataProvider {
 			latitude,
 			longitude,
 			description: input.description ?? null,
-			status: 'reported',
+			// Restoration signals are visible on the map (green dot) but are
+			// stored resolved so they never count as outage evidence.
+			status: input.description?.startsWith(RESTORED_PREFIX) ? 'resolved' : 'reported',
 			photoUrls: input.photoUrls ?? [],
 			createdAt: now.toISOString(),
 			updatedAt: now.toISOString(),
@@ -450,6 +475,7 @@ export class DemoProvider implements DataProvider {
 		sessionId: string,
 		island: string,
 		area: string,
+		issueFamily: IssueFamily,
 		sinceIso: string
 	): Promise<boolean> {
 		const areaLower = area.toLowerCase();
@@ -457,6 +483,7 @@ export class DemoProvider implements DataProvider {
 			(r) =>
 				r.sessionId === sessionId &&
 				r.island === island &&
+				r.issueFamily === issueFamily &&
 				r.area.toLowerCase() === areaLower &&
 				r.createdAt >= sinceIso
 		);

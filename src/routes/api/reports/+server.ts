@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { CLUSTER_WINDOW_HOURS, MAX_REPORTS_PER_HOUR } from '$lib/constants';
+import { CLUSTER_WINDOW_HOURS, familyOf, MAX_REPORTS_PER_HOUR } from '$lib/constants';
 import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
 import { getSessionId } from '$lib/server/session';
@@ -41,12 +41,39 @@ export const GET: RequestHandler = async ({ setHeaders }) => {
 	return json({ ok: true, mode: provider.mode, reports, events, areaStats, notices });
 };
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+// Secondary rate limit keyed on client IP: the session cookie can be cleared
+// at will, so it can't be the only throttle. Generous ceiling because
+// Bahamian mobile carriers NAT many users behind shared IPs. Per-instance
+// in-memory (bounded) — a partial but real barrier; moderation is the
+// backstop.
+const MAX_REPORTS_PER_HOUR_PER_IP = 30;
+const ipLog = new Map<string, number[]>();
+
+function ipRateLimited(ip: string): boolean {
+	const now = Date.now();
+	const windowStart = now - 3600_000;
+	const timestamps = (ipLog.get(ip) ?? []).filter((t) => t >= windowStart);
+	timestamps.push(now);
+	ipLog.set(ip, timestamps);
+	if (ipLog.size > 10_000) {
+		// Bound memory: drop the stalest entries wholesale.
+		for (const key of [...ipLog.keys()].slice(0, 5_000)) ipLog.delete(key);
+	}
+	return timestamps.length > MAX_REPORTS_PER_HOUR_PER_IP;
+}
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
 	const provider = await getProvider();
 	const sessionId = getSessionId(cookies);
 
+	let ip = 'unknown';
+	try {
+		ip = getClientAddress();
+	} catch {
+		// adapter couldn't determine an address — fall through to session limit
+	}
 	const recent = await provider.countRecentReports(sessionId, Date.now() - 3600_000);
-	if (recent >= MAX_REPORTS_PER_HOUR) {
+	if (recent >= MAX_REPORTS_PER_HOUR || ipRateLimited(ip)) {
 		return json(
 			{
 				ok: false,
@@ -77,7 +104,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	const isBareConfirm = !input.description && (input.photoUrls?.length ?? 0) === 0;
 	if (isBareConfirm) {
 		const since = new Date(Date.now() - CLUSTER_WINDOW_HOURS * 3600_000).toISOString();
-		if (await provider.hasRecentAreaReport(sessionId, input.island, input.area, since)) {
+		const family = familyOf(input.issueType);
+		if (await provider.hasRecentAreaReport(sessionId, input.island, input.area, family, since)) {
 			const areaLower = input.area.toLowerCase();
 			const candidates = (await provider.listOutageEvents()).filter(
 				(e) =>

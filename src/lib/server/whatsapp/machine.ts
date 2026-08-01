@@ -18,7 +18,7 @@
  * STOP unsubscribes from all area alerts; cancel/restart only reset the flow.
  */
 
-import { ISLANDS, ISSUE_TYPES, VERIFY_THRESHOLD } from '$lib/constants';
+import { ISLANDS, ISSUE_TYPES, RESTORED_PREFIX, VERIFY_THRESHOLD } from '$lib/constants';
 import type { DataProvider } from '$lib/server/data/provider';
 import { redactContactInfo } from '$lib/server/validate';
 import type { IssueType, WhatsAppSession } from '$lib/types';
@@ -87,7 +87,7 @@ async function fileReport(
 	const area = draft.area as string;
 	const restored = draft.stillOut === false;
 	const noteParts: string[] = [];
-	if (restored) noteParts.push('[Power restored]');
+	if (restored) noteParts.push(RESTORED_PREFIX);
 	if (typeof draft.note === 'string' && draft.note.length > 0) noteParts.push(draft.note);
 
 	const { event } = await provider.createReport({

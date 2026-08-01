@@ -157,6 +157,8 @@ export interface AreaAlert {
 	createdAt: string;
 	/** null while waiting in the outbox; set when handed to the sender. */
 	sentAt: string | null;
+	/** Delivery attempts so far — requeue-on-failure gives up after a few. */
+	attempts?: number;
 }
 
 /** Aggregated outage history for the public /history page. */

@@ -104,7 +104,11 @@ export function isAdmin(cookies: Cookies): boolean {
 	const expected = sign(payload);
 	const a = Buffer.from(mac);
 	const b = Buffer.from(expected);
-	return a.length === b.length && timingSafeEqual(a, b);
+	if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+	// The browser expires the cookie via maxAge, but a captured cookie value
+	// must not stay valid forever — enforce the same window server-side.
+	const issuedAt = Number(payload.slice('admin:'.length));
+	return Number.isFinite(issuedAt) && Date.now() - issuedAt < EIGHT_HOURS * 1000;
 }
 
 export function revokeAdmin(cookies: Cookies): void {

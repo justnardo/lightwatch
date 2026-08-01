@@ -53,7 +53,13 @@ export function assignToEvent(
  * Resolved/expired states are never demoted.
  */
 export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEvent {
-	const visible = members.filter((r) => !r.isHidden);
+	// Rollups count outage EVIDENCE only: hidden reports, corroborated
+	// appliance-damage reports (linked for claims, not testimony), and
+	// restoration signals (status 'resolved') must not verify, extend, or
+	// re-center the cluster.
+	const visible = members.filter(
+		(r) => !r.isHidden && r.issueFamily !== 'appliance_damage' && r.status !== 'resolved'
+	);
 
 	const typeCounts = new Map<string, number>();
 	const reporters = new Set<string>();

@@ -2,6 +2,14 @@ import type { EventStatus, IssueFamily, IssueType, ReportStatus } from './types'
 
 /** Clustering tunables — keep in sync with supabase/migrations/0003_clustering.sql */
 export const CLUSTER_WINDOW_HOURS = 3;
+
+/**
+ * Prefix that marks a report as a restoration signal ("power just came
+ * back") rather than outage evidence. Reports carrying it are stored with
+ * status 'resolved' and excluded from cluster verification counts — a
+ * restoration must never help verify or prolong an outage.
+ */
+export const RESTORED_PREFIX = '[Power restored]';
 export const VERIFY_THRESHOLD = 3;
 export const REPORT_TTL_HOURS = 12;
 /** Resolved/restored markers stay on the map this long, then disappear. */
