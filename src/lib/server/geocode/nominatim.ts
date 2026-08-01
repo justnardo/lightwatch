@@ -13,7 +13,13 @@
  */
 
 import type { PlaceSuggestion } from '$lib/types';
-import { toSuggestion, USER_AGENT, type GeocodeProvider } from './provider';
+import {
+	islandCentre,
+	PROVIDER_LIMIT,
+	toSuggestion,
+	USER_AGENT,
+	type GeocodeProvider
+} from './provider';
 
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 
@@ -92,10 +98,18 @@ export function createNominatimProvider(): GeocodeProvider {
 			url.searchParams.set('q', query);
 			url.searchParams.set('format', 'jsonv2');
 			url.searchParams.set('addressdetails', '1');
-			url.searchParams.set('limit', '8');
+			url.searchParams.set('limit', String(PROVIDER_LIMIT));
 			// Hard restriction: nothing outside The Bahamas can be returned,
 			// however closely it matches what was typed.
 			url.searchParams.set('countrycodes', 'bs');
+			// Rank toward the chosen island. Unbounded (no bounded=1) so this
+			// only biases — a match just outside the box still comes back and is
+			// filtered on island afterwards.
+			const centre = islandCentre(island);
+			if (centre) {
+				const [lat, lng] = centre;
+				url.searchParams.set('viewbox', [lng - 0.6, lat - 0.6, lng + 0.6, lat + 0.6].join(','));
+			}
 
 			const res = await fetch(url, {
 				headers: { 'user-agent': USER_AGENT, 'accept-language': 'en' }

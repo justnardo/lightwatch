@@ -16,6 +16,7 @@
 import {
 	AREA_SUGGEST_MAX_KM,
 	BAHAMAS_BOUNDS,
+	ISLAND_COORDS,
 	nearestArea,
 	nearestIsland,
 	preciseCoord
@@ -26,6 +27,28 @@ export interface GeocodeProvider {
 	readonly name: string;
 	/** Street-level matches for a partial query, already restricted to The Bahamas. */
 	search(query: string, island: string | null): Promise<PlaceSuggestion[]>;
+}
+
+/**
+ * How many results to ask a provider for. Higher than we display on purpose:
+ * the island filter is applied to what comes back, so a query has to survive
+ * being ranked against the whole country before it reaches the reporter.
+ */
+export const PROVIDER_LIMIT = 10;
+
+/**
+ * Centre of the island the reporter has selected, for biasing a provider's
+ * ranking toward it.
+ *
+ * Without this, "bay street" on New Providence returned nothing: The Bahamas
+ * has a Bay Street on Eleuthera, Harbour Island and Abaco, the provider ranked
+ * those into its result budget first, and the island filter then discarded
+ * every one of them. Telling the provider where we care about is the fix;
+ * filtering its output is only the safety net behind it.
+ */
+export function islandCentre(island: string | null): [number, number] | null {
+	if (!island) return null;
+	return ISLAND_COORDS[island] ?? null;
 }
 
 /** Identifies this app to OpenStreetMap, whose policy requires a real contact. */
