@@ -55,8 +55,10 @@ export interface DataProvider {
 		sinceIso: string
 	): Promise<boolean>;
 
-	/** Admin surfaces — exact coordinates, hidden/flagged included. */
-	listAdminReports(): Promise<Report[]>;
+	/** Admin surfaces — exact coordinates, hidden/flagged included. An
+	 * optional created_at window (fromIso inclusive, toIso exclusive) is
+	 * applied server-side so date filters aren't blinded by the row cap. */
+	listAdminReports(range?: { fromIso?: string; toIso?: string }): Promise<Report[]>;
 	/** Every report created at/after `sinceIso` (for exports; not page-capped). */
 	listReportsSince(sinceIso: string): Promise<Report[]>;
 	/** Admin-only operational analytics over the last N days. */

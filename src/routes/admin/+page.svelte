@@ -1,16 +1,20 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo, timeUntil } from '$lib/format';
-	import type { Report } from '$lib/types';
+	import type { AreaFollower, Report } from '$lib/types';
 
 	let { data, form } = $props();
 
-	let tab = $state<'queue' | 'clusters' | 'messages' | 'notices' | 'alerts' | 'analytics'>(
-		'queue'
-	);
+	type Tab = 'queue' | 'clusters' | 'messages' | 'notices' | 'alerts' | 'analytics';
+	const TABS: Tab[] = ['queue', 'clusters', 'messages', 'notices', 'alerts', 'analytics'];
+	// Filter links reload the page with ?tab=… so the admin lands back on the
+	// tab they were using instead of being bounced to the queue.
+	const urlTab = page.url.searchParams.get('tab');
+	let tab = $state<Tab>(TABS.includes(urlTab as Tab) ? (urlTab as Tab) : 'queue');
 
 	const SOURCE_LABEL: Record<string, string> = {
 		whatsapp: 'WhatsApp',
@@ -39,15 +43,137 @@
 		moderator_update: { label: 'Mod update', classes: 'bg-navy-50 text-navy-700' }
 	};
 
-	// Pagination — the queue and cluster lists can run to hundreds of rows
-	// during a big event; pages are clamped so a shrinking list (e.g. after a
-	// refresh) can never point past the end.
+	// ---- report queue filters -----------------------------------------------
+	// The date window travels as ?from/?to and is applied in the database (the
+	// queue only loads the newest 500 rows, so client-side date filtering would
+	// silently miss older reports). Search and the dropdowns below filter the
+	// loaded window instantly on the client.
+	let queueSearch = $state('');
+	let queueStatus = $state('all');
+	let queueIsland = $state('all');
+	let queueSource = $state('all');
+
+	const queueIslands = $derived(
+		data.authed ? [...new Set(data.reports.map((r) => r.island))].sort() : []
+	);
+	const queueSources = $derived(
+		data.authed ? [...new Set(data.reports.map((r) => r.source))].sort() : []
+	);
+	const filteredReports = $derived.by(() => {
+		if (!data.authed) return [];
+		const q = queueSearch.trim().toLowerCase();
+		return data.reports.filter(
+			(r) =>
+				(queueStatus === 'all' || r.status === queueStatus) &&
+				(queueIsland === 'all' || r.island === queueIsland) &&
+				(queueSource === 'all' || r.source === queueSource) &&
+				(!q ||
+					r.area.toLowerCase().includes(q) ||
+					r.island.toLowerCase().includes(q) ||
+					(r.description ?? '').toLowerCase().includes(q))
+		);
+	});
+	const queueFiltersActive = $derived(
+		queueSearch.trim() !== '' ||
+			queueStatus !== 'all' ||
+			queueIsland !== 'all' ||
+			queueSource !== 'all'
+	);
+
+	/** UTC day string N days back — mirrors the server's calendar-aligned windows. */
+	function dayAgo(days: number): string {
+		return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+	}
+
+	/** "Jul 30" from a YYYY-MM-DD bucket (UTC, matching the buckets themselves). */
+	function formatDay(iso: string): string {
+		if (!iso) return '';
+		return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+			month: 'short',
+			day: 'numeric',
+			timeZone: 'UTC'
+		});
+	}
+	const DATE_PRESETS = $derived.by(() => {
+		const today = dayAgo(0);
+		return [
+			{ label: 'All', from: null, to: null },
+			{ label: 'Today', from: today, to: today },
+			{ label: '7 days', from: dayAgo(6), to: today },
+			{ label: '30 days', from: dayAgo(29), to: today }
+		];
+	});
+
+	// ---- followers (alerts tab) ----------------------------------------------
+	let followerSearch = $state('');
+	let expandedAreas = $state<Record<string, boolean>>({});
+
+	function followerChannel(phone: string): 'push' | 'whatsapp' {
+		return phone.startsWith('push:') ? 'push' : 'whatsapp';
+	}
+	/** Push endpoint hashes are meaningless to humans — show a short handle. */
+	function followerLabel(phone: string): string {
+		return phone.startsWith('push:') ? `${phone.slice(5, 13)}…` : phone;
+	}
+
+	type FollowerGroup = {
+		key: string;
+		island: string;
+		area: string;
+		members: AreaFollower[];
+		whatsapp: number;
+		push: number;
+		newestAt: string;
+	};
+	const followerGroups = $derived.by(() => {
+		if (!data.authed) return [];
+		const q = followerSearch.trim().toLowerCase();
+		const map = new Map<string, FollowerGroup>();
+		for (const f of data.followers) {
+			// An area/island match keeps the whole group; otherwise a member stays
+			// only if its own identifier matches (the "unsubscribe this number" case).
+			if (
+				q &&
+				!f.area.toLowerCase().includes(q) &&
+				!f.island.toLowerCase().includes(q) &&
+				!f.phone.toLowerCase().includes(q)
+			) {
+				continue;
+			}
+			const key = `${f.island}|${f.area}`;
+			let group = map.get(key);
+			if (!group) {
+				group = {
+					key,
+					island: f.island,
+					area: f.area,
+					members: [],
+					whatsapp: 0,
+					push: 0,
+					newestAt: f.createdAt
+				};
+				map.set(key, group);
+			}
+			group.members.push(f);
+			if (followerChannel(f.phone) === 'push') group.push += 1;
+			else group.whatsapp += 1;
+			if (f.createdAt > group.newestAt) group.newestAt = f.createdAt;
+		}
+		return [...map.values()].sort(
+			(a, b) => b.members.length - a.members.length || a.area.localeCompare(b.area)
+		);
+	});
+
+	// ---- pagination -----------------------------------------------------------
+	// The queue and cluster lists can run to hundreds of rows during a big
+	// event; pages are clamped so a shrinking list (e.g. after a refresh or a
+	// narrower filter) can never point past the end.
 	const QUEUE_PAGE_SIZE = 25;
 	const CLUSTER_PAGE_SIZE = 12;
 	let queuePage = $state(0);
 	let clusterPage = $state(0);
 	const queuePageCount = $derived(
-		data.authed ? Math.max(1, Math.ceil(data.reports.length / QUEUE_PAGE_SIZE)) : 1
+		Math.max(1, Math.ceil(filteredReports.length / QUEUE_PAGE_SIZE))
 	);
 	const clusterPageCount = $derived(
 		data.authed ? Math.max(1, Math.ceil(data.events.length / CLUSTER_PAGE_SIZE)) : 1
@@ -55,9 +181,7 @@
 	const queuePageSafe = $derived(Math.min(queuePage, queuePageCount - 1));
 	const clusterPageSafe = $derived(Math.min(clusterPage, clusterPageCount - 1));
 	const pagedReports = $derived(
-		data.authed
-			? data.reports.slice(queuePageSafe * QUEUE_PAGE_SIZE, (queuePageSafe + 1) * QUEUE_PAGE_SIZE)
-			: []
+		filteredReports.slice(queuePageSafe * QUEUE_PAGE_SIZE, (queuePageSafe + 1) * QUEUE_PAGE_SIZE)
 	);
 	const pagedEvents = $derived(
 		data.authed
@@ -67,6 +191,12 @@
 				)
 			: []
 	);
+	$effect(() => {
+		// Any filter change restarts from page 1 — a page number kept from a
+		// different filter combination points at arbitrary rows.
+		void [queueSearch, queueStatus, queueIsland, queueSource];
+		queuePage = 0;
+	});
 </script>
 
 <svelte:head>
@@ -243,8 +373,108 @@
 				</form>
 			{/snippet}
 
-			{#if data.reports.length === 0}
-				<p class="mt-8 text-center text-sm text-slate-400">No reports yet.</p>
+			<!-- Filter bar: date window reloads from the server; the rest is instant. -->
+			<div class="mt-4 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-100">
+				<div class="flex flex-wrap items-center gap-2">
+					<div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200">
+						{#each DATE_PRESETS as preset (preset.label)}
+							{@const active = data.queueFrom === preset.from && data.queueTo === preset.to}
+							<a
+								href="?tab=queue{preset.from ? `&from=${preset.from}&to=${preset.to}` : ''}"
+								class="rounded-lg px-2.5 py-1 text-xs font-bold {active
+									? 'bg-navy-700 text-white'
+									: 'bg-white text-navy-700 ring-1 ring-slate-200 hover:bg-navy-50'}"
+							>
+								{preset.label}
+							</a>
+						{/each}
+					</div>
+					<form method="GET" class="flex flex-wrap items-center gap-1.5">
+						<input type="hidden" name="tab" value="queue" />
+						<input
+							type="date"
+							name="from"
+							value={data.queueFrom ?? ''}
+							aria-label="From date"
+							class="rounded-lg border-slate-200 py-1 text-xs text-slate-600 focus:border-gold-400 focus:ring-gold-400"
+						/>
+						<span class="text-xs text-slate-400">to</span>
+						<input
+							type="date"
+							name="to"
+							value={data.queueTo ?? ''}
+							aria-label="To date"
+							class="rounded-lg border-slate-200 py-1 text-xs text-slate-600 focus:border-gold-400 focus:ring-gold-400"
+						/>
+						<button class="rounded-lg bg-navy-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-600">
+							Apply
+						</button>
+					</form>
+				</div>
+				<div class="mt-2 flex flex-wrap items-center gap-1.5">
+					<input
+						type="search"
+						placeholder="Search area, island or description…"
+						bind:value={queueSearch}
+						class="w-full max-w-xs rounded-lg border-slate-200 py-1.5 text-xs text-slate-700 focus:border-gold-400 focus:ring-gold-400"
+					/>
+					<select
+						bind:value={queueStatus}
+						aria-label="Status filter"
+						class="rounded-lg border-slate-200 py-1.5 pr-8 text-xs font-semibold text-slate-600 focus:border-gold-400 focus:ring-gold-400"
+					>
+						<option value="all">All statuses</option>
+						{#each Object.entries(REPORT_STATUS_META) as [value, meta] (value)}
+							<option {value}>{meta.label}</option>
+						{/each}
+					</select>
+					<select
+						bind:value={queueIsland}
+						aria-label="Island filter"
+						class="rounded-lg border-slate-200 py-1.5 pr-8 text-xs font-semibold text-slate-600 focus:border-gold-400 focus:ring-gold-400"
+					>
+						<option value="all">All islands</option>
+						{#each queueIslands as island (island)}
+							<option value={island}>{island}</option>
+						{/each}
+					</select>
+					<select
+						bind:value={queueSource}
+						aria-label="Source filter"
+						class="rounded-lg border-slate-200 py-1.5 pr-8 text-xs font-semibold text-slate-600 focus:border-gold-400 focus:ring-gold-400"
+					>
+						<option value="all">All sources</option>
+						{#each queueSources as source (source)}
+							<option value={source}>{SOURCE_LABEL[source] ?? source}</option>
+						{/each}
+					</select>
+					{#if queueFiltersActive}
+						<button
+							class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-200"
+							onclick={() => {
+								queueSearch = '';
+								queueStatus = 'all';
+								queueIsland = 'all';
+								queueSource = 'all';
+							}}
+						>
+							✕ Clear
+						</button>
+						<span class="text-xs text-slate-400 tabular-nums">
+							{filteredReports.length} of {data.reports.length} match
+						</span>
+					{/if}
+				</div>
+			</div>
+
+			{#if filteredReports.length === 0}
+				<p class="mt-8 text-center text-sm text-slate-400">
+					{data.reports.length === 0
+						? data.queueFrom || data.queueTo
+							? 'No reports in this date range.'
+							: 'No reports yet.'
+						: 'No reports match these filters.'}
+				</p>
 			{/if}
 
 			<!-- Mobile: card list -->
@@ -350,7 +580,7 @@
 					</tbody>
 				</table>
 			</div>
-			{@render pager(queuePageSafe, queuePageCount, data.reports.length, QUEUE_PAGE_SIZE, (n) => (queuePage = n))}
+			{@render pager(queuePageSafe, queuePageCount, filteredReports.length, QUEUE_PAGE_SIZE, (n) => (queuePage = n))}
 		{:else if tab === 'clusters'}
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each pagedEvents as event (event.id)}
@@ -555,10 +785,24 @@
 		{:else if tab === 'analytics'}
 			{@const maxSource = Math.max(1, ...data.analytics.bySource.map((s) => s.count))}
 			<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-				<p class="text-sm text-slate-500">Last 30 days of community activity.</p>
+				<div class="flex flex-wrap items-center gap-2">
+					<p class="text-sm text-slate-500">Community activity, last</p>
+					<div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200">
+						{#each [7, 30, 90] as d (d)}
+							<a
+								href="?tab=analytics&days={d}"
+								class="rounded-lg px-2.5 py-1 text-xs font-bold {data.analytics.periodDays === d
+									? 'bg-navy-700 text-white'
+									: 'bg-white text-navy-700 ring-1 ring-slate-200 hover:bg-navy-50'}"
+							>
+								{d} days
+							</a>
+						{/each}
+					</div>
+				</div>
 				<div class="flex flex-wrap items-center gap-2">
 					<a
-						href="/admin/report?days=30"
+						href="/admin/report?days={data.analytics.periodDays}"
 						target="_blank"
 						rel="noopener"
 						class="rounded-xl bg-gold-400 px-4 py-2 text-sm font-extrabold text-navy-900 hover:bg-gold-300"
@@ -594,10 +838,85 @@
 					<div class="text-xs font-semibold text-slate-500">areas affected</div>
 				</div>
 				<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
-					<div class="text-2xl font-extrabold text-navy-800 tabular-nums">{data.analytics.followers}</div>
-					<div class="text-xs font-semibold text-slate-500">area followers</div>
+					<div class="text-2xl font-extrabold text-navy-800 tabular-nums">
+						{data.analytics.followers}
+						{#if data.analytics.newFollowers > 0}
+							<span class="text-sm font-bold text-green-600">+{data.analytics.newFollowers}</span>
+						{/if}
+					</div>
+					<div class="text-xs font-semibold text-slate-500">
+						area followers{data.analytics.newFollowers > 0 ? ' (new this period)' : ''}
+					</div>
 				</div>
 			</div>
+
+			<!-- Daily trend — spikes are storms, flat lines are peace. -->
+			{@const dayTotals = data.history.daily.map(
+				(d) => d.powerLoss + d.streetlight + d.applianceDamage
+			)}
+			{@const maxDaily = Math.max(1, ...dayTotals)}
+			<div class="mt-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+				<div class="flex items-center justify-between">
+					<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+						Reports per day
+					</h2>
+					<span class="text-[11px] text-slate-400 tabular-nums">peak {maxDaily}/day</span>
+				</div>
+				<div class="mt-3 flex h-28 items-end gap-px">
+					{#each data.history.daily as d, i (d.date)}
+						{@const total = dayTotals[i]}
+						<div
+							class="flex-1 rounded-t {total > 0 ? 'bg-navy-600 hover:bg-gold-500' : 'bg-slate-100'}"
+							style="height:{total > 0 ? Math.max(4, (total / maxDaily) * 100) : 2}%"
+							title="{formatDay(d.date)} — {total} {total === 1 ? 'report' : 'reports'}"
+						></div>
+					{/each}
+				</div>
+				<div class="mt-1.5 flex justify-between text-[11px] text-slate-400">
+					<span>{formatDay(data.history.daily[0]?.date ?? '')}</span>
+					<span>{formatDay(data.history.daily.at(-1)?.date ?? '')}</span>
+				</div>
+			</div>
+
+			<!-- Hardest-hit areas this period -->
+			{#if data.history.topAreas.length > 0}
+				<div class="mt-3 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+					<div class="px-5 pt-5">
+						<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+							Most affected areas
+						</h2>
+					</div>
+					<table class="mt-2 w-full min-w-[520px] text-sm">
+						<thead>
+							<tr class="border-b border-slate-100 text-left text-[11px] font-bold text-slate-400 uppercase">
+								<th class="px-5 py-2">#</th>
+								<th class="px-4 py-2">Area</th>
+								<th class="px-4 py-2 text-right">Reports</th>
+								<th class="px-4 py-2 text-right">Verified outages</th>
+								<th class="px-4 py-2 text-right">Last report</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.history.topAreas as a, i (a.island + a.area)}
+								<tr class="border-b border-slate-50 last:border-b-0">
+									<td class="px-5 py-2 text-xs font-bold text-slate-400 tabular-nums">{i + 1}</td>
+									<td class="px-4 py-2">
+										<span class="font-semibold text-navy-800">{a.area}</span>
+										<span class="ml-1 text-xs text-slate-400">{a.island}</span>
+									</td>
+									<td class="px-4 py-2 text-right font-bold text-navy-800 tabular-nums">{a.reports}</td>
+									<td class="px-4 py-2 text-right tabular-nums {a.verifiedEvents > 0 ? 'font-bold text-gold-600' : 'text-slate-400'}">
+										{a.verifiedEvents}
+									</td>
+									<td class="px-4 py-2 text-right text-xs text-slate-400">
+										{a.lastReportAt ? timeAgo(a.lastReportAt) : '—'}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
 
 			<div class="mt-3 grid gap-3 md:grid-cols-2">
 				<div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
@@ -698,43 +1017,84 @@
 				pending count means WhatsApp sends are failing — check the server logs.
 			</p>
 
-			<h2 class="mt-6 text-sm font-extrabold tracking-wide text-navy-700 uppercase">Followers</h2>
+			<div class="mt-6 flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+					Followers by area
+				</h2>
+				{#if data.followers.length > 0}
+					<input
+						type="search"
+						placeholder="Search area or number…"
+						bind:value={followerSearch}
+						class="w-full max-w-[240px] rounded-lg border-slate-200 py-1.5 text-xs text-slate-700 focus:border-gold-400 focus:ring-gold-400"
+					/>
+				{/if}
+			</div>
 			{#if data.followers.length === 0}
 				<p class="mt-3 text-sm text-slate-400">
 					No one is following an area yet. Reporters are offered updates after filing via
 					WhatsApp.
 				</p>
+			{:else if followerGroups.length === 0}
+				<p class="mt-3 text-sm text-slate-400">No followers match “{followerSearch}”.</p>
 			{:else}
-				<div class="mt-3 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
-					<table class="w-full min-w-[560px] text-sm">
-						<thead>
-							<tr class="border-b border-slate-100 text-left text-[11px] font-bold text-slate-400 uppercase">
-								<th class="px-4 py-2.5">Phone</th>
-								<th class="px-4 py-2.5">Area</th>
-								<th class="px-4 py-2.5">Island</th>
-								<th class="px-4 py-2.5">Since</th>
-								<th class="px-4 py-2.5"></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.followers as follower (follower.id)}
-								<tr class="border-b border-slate-50">
-									<td class="px-4 py-2.5 font-mono text-xs text-navy-800">{follower.phone}</td>
-									<td class="px-4 py-2.5 font-semibold text-navy-800">{follower.area}</td>
-									<td class="px-4 py-2.5 text-slate-500">{follower.island}</td>
-									<td class="px-4 py-2.5 text-xs text-slate-400">{timeAgo(follower.createdAt)}</td>
-									<td class="px-4 py-2.5 text-right">
-										<form method="POST" action="?/unfollow" use:enhance>
-											<input type="hidden" name="id" value={follower.id} />
-											<button class="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600 ring-1 ring-red-200 hover:bg-red-100">
-												Remove
-											</button>
-										</form>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
+				<div class="mt-3 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+					{#each followerGroups as group (group.key)}
+						{@const open = expandedAreas[group.key] || followerSearch.trim() !== ''}
+						<div class="border-b border-slate-50 last:border-b-0">
+							<button
+								class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-slate-50"
+								onclick={() => (expandedAreas[group.key] = !open)}
+								aria-expanded={open}
+							>
+								<span class="text-xs text-slate-400 transition-transform {open ? 'rotate-90' : ''}">▶</span>
+								<span class="min-w-0 flex-1">
+									<span class="font-bold text-navy-800">{group.area}</span>
+									<span class="ml-1 text-xs text-slate-500">{group.island}</span>
+								</span>
+								<span class="flex shrink-0 items-center gap-1.5">
+									{#if group.whatsapp > 0}
+										<span class="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-bold text-green-700 ring-1 ring-green-200">
+											{group.whatsapp} WhatsApp
+										</span>
+									{/if}
+									{#if group.push > 0}
+										<span class="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200">
+											{group.push} push
+										</span>
+									{/if}
+									<span class="text-[11px] text-slate-400">newest {timeAgo(group.newestAt)}</span>
+								</span>
+							</button>
+							{#if open}
+								<div class="border-t border-slate-50 bg-slate-50/50">
+									{#each group.members as follower (follower.id)}
+										<div class="flex items-center gap-3 px-4 py-2 pl-11">
+											{#if followerChannel(follower.phone) === 'push'}
+												<span class="w-20 shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-center text-[10px] font-bold text-sky-700">
+													WEB PUSH
+												</span>
+											{:else}
+												<span class="w-20 shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-center text-[10px] font-bold text-green-700">
+													WHATSAPP
+												</span>
+											{/if}
+											<span class="min-w-0 flex-1 truncate font-mono text-xs text-navy-800" title={follower.phone}>
+												{followerLabel(follower.phone)}
+											</span>
+											<span class="shrink-0 text-[11px] text-slate-400">{timeAgo(follower.createdAt)}</span>
+											<form method="POST" action="?/unfollow" use:enhance class="shrink-0">
+												<input type="hidden" name="id" value={follower.id} />
+												<button class="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-600 ring-1 ring-red-200 hover:bg-red-100">
+													Remove
+												</button>
+											</form>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/each}
 				</div>
 			{/if}
 

@@ -8,23 +8,48 @@ import { sendWhatsAppText } from '$lib/server/whatsapp/send';
 import type { EventStatus, ReportStatus } from '$lib/types';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ cookies }) => {
+const ANALYTICS_PERIODS = [7, 30, 90];
+
+/** YYYY-MM-DD or null — anything else (junk, injection attempts) is dropped. */
+function parseDay(value: string | null): string | null {
+	if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+	return Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? null : value;
+}
+
+export const load: PageServerLoad = async ({ cookies, url }) => {
 	if (!isAdmin(cookies)) {
 		const isDemo = !(publicEnv.PUBLIC_SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
 		return { authed: false as const, isDemo };
 	}
+
+	// Queue date window (UTC day bounds, like every other window in the app).
+	// Applied in the database so the filter sees past the queue's 500-row cap.
+	let queueFrom = parseDay(url.searchParams.get('from'));
+	let queueTo = parseDay(url.searchParams.get('to'));
+	if (queueFrom && queueTo && queueTo < queueFrom) [queueFrom, queueTo] = [queueTo, queueFrom];
+	const range = {
+		fromIso: queueFrom ? `${queueFrom}T00:00:00.000Z` : undefined,
+		// End bound is inclusive in the UI, so query up to the following midnight.
+		toIso: queueTo
+			? new Date(Date.parse(`${queueTo}T00:00:00Z`) + 86_400_000).toISOString()
+			: undefined
+	};
+
+	const requestedDays = Number(url.searchParams.get('days'));
+	const analyticsDays = ANALYTICS_PERIODS.includes(requestedDays) ? requestedDays : 30;
+
 	const provider = await getProvider();
 	await provider.runMaintenance();
 	const [reports, events, messages, notices, followers, alerts, history, analytics] =
 		await Promise.all([
-			provider.listAdminReports(),
+			provider.listAdminReports(range),
 			provider.listOutageEvents(),
 			provider.listContactMessages(),
 			provider.listAllNotices(),
 			provider.listFollowers(),
 			provider.listRecentAlerts(100),
-			provider.getHistoryStats(30),
-			provider.getAdminAnalytics(30)
+			provider.getHistoryStats(analyticsDays),
+			provider.getAdminAnalytics(analyticsDays)
 		]);
 	return {
 		authed: true as const,
@@ -36,6 +61,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		alerts,
 		history,
 		analytics,
+		queueFrom,
+		queueTo,
 		mode: provider.mode
 	};
 };

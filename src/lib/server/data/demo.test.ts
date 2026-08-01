@@ -313,6 +313,7 @@ describe('DemoProvider', () => {
 	});
 
 	it('admin analytics counts sources, moderation state, and alert delivery', async () => {
+		const seededFollowers = (await provider.listFollowers()).length;
 		await provider.followArea('12425550100', 'New Providence', 'Winton');
 		const winton = {
 			source: 'web' as const,
@@ -336,9 +337,23 @@ describe('DemoProvider', () => {
 			expect(analytics.bySource[i - 1].count).toBeGreaterThanOrEqual(analytics.bySource[i].count);
 		}
 		expect(analytics.flagged).toBeGreaterThanOrEqual(1);
-		expect(analytics.followers).toBe(1);
+		expect(analytics.followers).toBe(seededFollowers + 1);
+		// The just-added follower is inside any window, so growth registers too.
+		expect(analytics.newFollowers).toBeGreaterThanOrEqual(1);
 		expect(analytics.alertsSent).toBeGreaterThanOrEqual(1);
 		expect(analytics.alertsPending).toBe(0);
+	});
+
+	it('listAdminReports applies the optional created_at window', async () => {
+		const all = await provider.listAdminReports();
+		const fromIso = new Date(Date.now() - 7 * 86_400_000).toISOString();
+		const recent = await provider.listAdminReports({ fromIso });
+		// History seeds span ~30 days, so a 7-day window must trim the list.
+		expect(recent.length).toBeGreaterThan(0);
+		expect(recent.length).toBeLessThan(all.length);
+		expect(recent.every((r) => r.createdAt >= fromIso)).toBe(true);
+		const none = await provider.listAdminReports({ toIso: new Date(0).toISOString() });
+		expect(none).toHaveLength(0);
 	});
 
 	it('listReportsSince returns every in-window report, newest first', async () => {

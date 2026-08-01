@@ -294,13 +294,16 @@ export class SupabaseProvider implements DataProvider {
 		return (count ?? 0) > 0;
 	}
 
-	async listAdminReports(): Promise<Report[]> {
-		const { data, error } = await this.db
+	async listAdminReports(range?: { fromIso?: string; toIso?: string }): Promise<Report[]> {
+		let query = this.db
 			.from('reports')
 			.select('*')
 			.order('is_flagged', { ascending: false })
 			.order('created_at', { ascending: false })
 			.limit(500);
+		if (range?.fromIso) query = query.gte('created_at', range.fromIso);
+		if (range?.toIso) query = query.lt('created_at', range.toIso);
+		const { data, error } = await query;
 		if (error) throw new Error(`listAdminReports: ${error.message}`);
 		return (data as ReportRow[]).map(rowToReport);
 	}
@@ -347,8 +350,12 @@ export class SupabaseProvider implements DataProvider {
 			if (r.is_hidden) hidden += 1;
 		}
 
-		const [followers, sent, pending] = await Promise.all([
+		const [followers, newFollowers, sent, pending] = await Promise.all([
 			this.db.from('area_followers').select('id', { count: 'exact', head: true }),
+			this.db
+				.from('area_followers')
+				.select('id', { count: 'exact', head: true })
+				.gte('created_at', since),
 			this.db
 				.from('area_alerts')
 				.select('id', { count: 'exact', head: true })
@@ -357,6 +364,8 @@ export class SupabaseProvider implements DataProvider {
 			this.db.from('area_alerts').select('id', { count: 'exact', head: true }).is('sent_at', null)
 		]);
 		if (followers.error) throw new Error(`getAdminAnalytics followers: ${followers.error.message}`);
+		if (newFollowers.error)
+			throw new Error(`getAdminAnalytics new followers: ${newFollowers.error.message}`);
 		if (sent.error) throw new Error(`getAdminAnalytics alerts sent: ${sent.error.message}`);
 		if (pending.error) throw new Error(`getAdminAnalytics alerts pending: ${pending.error.message}`);
 
@@ -368,6 +377,7 @@ export class SupabaseProvider implements DataProvider {
 			flagged,
 			hidden,
 			followers: followers.count ?? 0,
+			newFollowers: newFollowers.count ?? 0,
 			alertsSent: sent.count ?? 0,
 			alertsPending: pending.count ?? 0
 		};

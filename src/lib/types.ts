@@ -195,6 +195,8 @@ export interface AdminAnalytics {
 	hidden: number;
 	/** Current follower total (not windowed). */
 	followers: number;
+	/** Followers who signed up inside the period (growth signal). */
+	newFollowers: number;
 	/** Alerts delivered in the period / waiting right now. */
 	alertsSent: number;
 	alertsPending: number;
