@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
 	BAHAMAS_BOUNDS,
+	ISLAND_AREAS,
 	ISLAND_COORDS,
+	ISLANDS,
 	NP_AREAS,
 	NP_AREA_COORDS,
+	areaCoords,
+	areasForIsland,
+	coordsMatchIsland,
 	distanceKm,
+	fallbackCoords,
+	islandsWithArea,
+	knownArea,
 	knownNPArea,
 	nearestIsland,
 	nearestNPArea
@@ -109,5 +117,94 @@ describe('knownNPArea', () => {
 	it('returns null for unlisted areas', () => {
 		expect(knownNPArea('Somewhere Else')).toBeNull();
 		expect(knownNPArea('')).toBeNull();
+	});
+});
+
+describe('ISLAND_AREAS integrity', () => {
+	// The load-bearing test for the whole area dataset: if a settlement's
+	// coordinates were mistyped, its own island stops being the nearest one.
+	it('places every area on the island that lists it', () => {
+		for (const [island, areas] of Object.entries(ISLAND_AREAS)) {
+			for (const [area, [lat, lng]] of Object.entries(areas)) {
+				expect(nearestIsland(lat, lng), `${area} should sit on ${island}`).toBe(island);
+			}
+		}
+	});
+
+	it('gives every island a coordinate and at least one area', () => {
+		for (const island of ISLANDS) {
+			expect(ISLAND_COORDS[island], `${island} has no centroid`).toBeDefined();
+			expect(areasForIsland(island).length, `${island} has no areas`).toBeGreaterThan(0);
+		}
+	});
+
+	it('keeps every area inside the Bahamas bounding box', () => {
+		for (const areas of Object.values(ISLAND_AREAS)) {
+			for (const [area, [lat, lng]] of Object.entries(areas)) {
+				expect(lat, area).toBeGreaterThanOrEqual(BAHAMAS_BOUNDS.minLat);
+				expect(lat, area).toBeLessThanOrEqual(BAHAMAS_BOUNDS.maxLat);
+				expect(lng, area).toBeGreaterThanOrEqual(BAHAMAS_BOUNDS.minLng);
+				expect(lng, area).toBeLessThanOrEqual(BAHAMAS_BOUNDS.maxLng);
+			}
+		}
+	});
+});
+
+describe('knownArea / islandsWithArea', () => {
+	it('resolves an area only on its own island', () => {
+		expect(knownArea('New Providence', 'cable beach')).toBe('Cable Beach');
+		expect(knownArea('Grand Bahama', 'Cable Beach')).toBeNull();
+		expect(knownArea('Grand Bahama', 'freeport')).toBe('Freeport');
+		expect(knownArea('New Providence', 'Freeport')).toBeNull();
+	});
+
+	it('rejects a place that is on no island at all', () => {
+		expect(knownArea('Grand Bahama', 'Grand Hyatt')).toBeNull();
+		expect(islandsWithArea('Grand Hyatt')).toEqual([]);
+	});
+
+	it('names the right island for a misfiled area', () => {
+		expect(islandsWithArea('Cable Beach')).toEqual(['New Providence']);
+		expect(islandsWithArea('Freeport')).toEqual(['Grand Bahama']);
+	});
+
+	it('handles a name shared by two islands', () => {
+		// Both Exuma and Grand Bahama have a Williams Town — the island
+		// disambiguates, which is exactly why lookups are never area-only.
+		expect(islandsWithArea('Williams Town').length).toBeGreaterThan(1);
+		expect(knownArea('Exuma', 'Williams Town')).toBe('Williams Town');
+		expect(knownArea('Andros', 'Williams Town')).toBeNull();
+	});
+});
+
+describe('coordsMatchIsland', () => {
+	it('accepts coordinates on the stated island', () => {
+		expect(coordsMatchIsland('New Providence', 25.0781, -77.3386)).toBe(true);
+		expect(coordsMatchIsland('Grand Bahama', 26.5333, -78.6959)).toBe(true);
+	});
+
+	it('rejects a Nassau fix claiming to be Grand Bahama, and the reverse', () => {
+		expect(coordsMatchIsland('Grand Bahama', 25.0781, -77.3386)).toBe(false);
+		expect(coordsMatchIsland('New Providence', 26.5333, -78.6959)).toBe(false);
+	});
+
+	it('rejects an unknown island', () => {
+		expect(coordsMatchIsland('Atlantis', 25.0781, -77.3386)).toBe(false);
+	});
+});
+
+describe('fallbackCoords', () => {
+	it('uses the area centroid for a valid island/area pair', () => {
+		expect(fallbackCoords('Grand Bahama', 'Freeport')).toEqual(areaCoords('Grand Bahama', 'Freeport'));
+	});
+
+	it('always lands on the island it was asked for', () => {
+		for (const island of ISLANDS) {
+			for (const area of areasForIsland(island)) {
+				const coords = fallbackCoords(island, area);
+				expect(coords, `${area}, ${island}`).not.toBeNull();
+				expect(nearestIsland(coords![0], coords![1]), `${area}, ${island}`).toBe(island);
+			}
+		}
 	});
 });

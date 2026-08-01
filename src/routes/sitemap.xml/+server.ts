@@ -1,5 +1,4 @@
-import { NP_AREAS } from '$lib/constants';
-import { getProvider } from '$lib/server/data/provider';
+import { areasForIsland, ISLANDS } from '$lib/constants';
 import { areaPath } from '$lib/slug';
 import type { RequestHandler } from './$types';
 
@@ -18,18 +17,13 @@ const PAGES = [
 ];
 
 export const GET: RequestHandler = async ({ url }) => {
-	// Per-area outage pages: the canonical New Providence list plus any area
-	// that has ever reported. A data hiccup degrades to the static list
-	// rather than failing the whole sitemap.
+	// Per-area outage pages: every curated island/area pair. Reported areas are
+	// no longer merged in separately — an area is only valid if it's on its
+	// island's list, so the list already covers them and Google never sees a
+	// page for a place that isn't really on that island.
 	const paths = new Set<string>(PAGES);
-	for (const area of NP_AREAS) paths.add(areaPath('New Providence', area));
-	try {
-		const provider = await getProvider();
-		for (const stat of await provider.getAreaStats()) {
-			paths.add(areaPath(stat.island, stat.area));
-		}
-	} catch {
-		// static pages still ship
+	for (const island of ISLANDS) {
+		for (const area of areasForIsland(island)) paths.add(areaPath(island, area));
 	}
 
 	const body =

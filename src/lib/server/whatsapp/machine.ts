@@ -18,7 +18,15 @@
  * STOP unsubscribes from all area alerts; cancel/restart only reset the flow.
  */
 
-import { ISLANDS, ISSUE_TYPES, RESTORED_PREFIX, VERIFY_THRESHOLD } from '$lib/constants';
+import {
+	areasForIsland,
+	ISLANDS,
+	islandsWithArea,
+	ISSUE_TYPES,
+	knownArea,
+	RESTORED_PREFIX,
+	VERIFY_THRESHOLD
+} from '$lib/constants';
 import type { DataProvider } from '$lib/server/data/provider';
 import { redactContactInfo } from '$lib/server/validate';
 import type { IssueType, WhatsAppSession } from '$lib/types';
@@ -70,6 +78,43 @@ function matchIssue(text: string): IssueType | null {
 	const lower = text.trim().toLowerCase();
 	const byLabel = ISSUE_MENU_ORDER.find((t) => ISSUE_TYPES[t].label.toLowerCase() === lower);
 	return byLabel ?? null;
+}
+
+/**
+ * Areas are matched against the chosen island's curated list, so a Nassau
+ * neighbourhood can never be filed under Grand Bahama over WhatsApp either.
+ * Short island lists are offered as a numbered menu; New Providence has far
+ * too many areas for one message, so there we prompt and match on the name.
+ */
+const AREA_MENU_MAX = 12;
+
+function areaMenu(island: string): string {
+	const areas = areasForIsland(island);
+	if (areas.length === 0) return `What area of ${island} are you reporting from?`;
+	if (areas.length <= AREA_MENU_MAX) {
+		const lines = areas.map((a, i) => `${i + 1}. ${a}`).join('\n');
+		return `Which area of ${island}?\n${lines}\n\nReply with a number, or type the name.`;
+	}
+	return `What area of ${island} are you reporting from? (e.g. ${areas.slice(0, 3).join(', ')})\n\nType the area name and I'll match it.`;
+}
+
+/** Resolve a reply to a canonical area on this island, or null. */
+function matchArea(island: string, text: string): string | null {
+	const areas = areasForIsland(island);
+	const trimmed = text.trim();
+	if (areas.length === 0) return null;
+	if (areas.length <= AREA_MENU_MAX) {
+		const num = Number.parseInt(trimmed, 10);
+		if (Number.isInteger(num) && num >= 1 && num <= areas.length) return areas[num - 1];
+	}
+	const exact = knownArea(island, trimmed);
+	if (exact) return exact;
+	// Forgive partial names ("pinewood" → "Pinewood Gardens") only when the
+	// match is unambiguous, so we never silently file the wrong area.
+	const lower = trimmed.toLowerCase();
+	if (lower.length < 3) return null;
+	const partial = areas.filter((a) => a.toLowerCase().includes(lower));
+	return partial.length === 1 ? partial[0] : null;
 }
 
 function isSkip(text: string): boolean {
@@ -189,17 +234,23 @@ export async function handleInbound(
 				};
 			}
 			await advance('area', { island });
-			return {
-				text: 'What area are you reporting from? (e.g. Pinewood Gardens, Carmichael, Fox Hill)'
-			};
+			return { text: areaMenu(island) };
 		}
 
 		case 'area': {
-			if (trimmed.length === 0 || trimmed.length > 80) {
+			const island = (session.draftReport?.island as string) ?? '';
+			const area = matchArea(island, trimmed);
+			if (!area) {
 				await advance('area');
-				return { text: 'Please type the area or neighbourhood name (up to 80 characters).' };
+				const elsewhere = islandsWithArea(trimmed).filter((i) => i !== island);
+				if (elsewhere.length > 0) {
+					return {
+						text: `${trimmed.trim()} is in ${elsewhere.join(' / ')}, not ${island}. Reply *restart* to change island, or tell me an area on ${island}.\n\n${areaMenu(island)}`
+					};
+				}
+				return { text: `I don't have that area for ${island}.\n\n${areaMenu(island)}` };
 			}
-			await advance('issue', { area: trimmed });
+			await advance('issue', { area });
 			return { text: issueMenu() };
 		}
 

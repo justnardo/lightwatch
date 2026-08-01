@@ -102,3 +102,79 @@ describe('redactContactInfo', () => {
 		expect(redactContactInfo(multiline)).toBe(multiline);
 	});
 });
+
+describe('island / area consistency', () => {
+	it('rejects an area that belongs to another island, naming the right one', () => {
+		const result = validateReportInput(
+			{ ...good, island: 'Grand Bahama', area: 'Cable Beach', latitude: null, longitude: null },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.error).toContain('New Providence');
+			expect(result.error).toContain('not Grand Bahama');
+		}
+	});
+
+	it('rejects a place that is on no island (the Grand Hyatt case)', () => {
+		const result = validateReportInput(
+			{ ...good, island: 'Grand Bahama', area: 'Grand Hyatt', latitude: null, longitude: null },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.error).toContain('Grand Bahama');
+	});
+
+	it('canonicalises the stored spelling so one area is not two', () => {
+		const result = validateReportInput(
+			{ ...good, area: '  pinewood gardens ' },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.area).toBe('Pinewood Gardens');
+	});
+
+	it('accepts a Family Island area on its own island', () => {
+		const result = validateReportInput(
+			{ issueType: 'power_outage', island: 'Grand Bahama', area: 'Freeport' },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.area).toBe('Freeport');
+	});
+});
+
+describe('GPS must match the stated island', () => {
+	it('drops a Nassau fix on a Grand Bahama report rather than pinning it in Nassau', () => {
+		const result = validateReportInput(
+			{ issueType: 'power_outage', island: 'Grand Bahama', area: 'Freeport', latitude: 25.0781, longitude: -77.3386 },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.input.latitude).toBeNull();
+			expect(result.input.longitude).toBeNull();
+		}
+	});
+
+	it('drops a Grand Bahama fix on a Nassau report (the reverse case)', () => {
+		const result = validateReportInput(
+			{ ...good, latitude: 26.5333, longitude: -78.6959 },
+			's',
+			'web'
+		);
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.latitude).toBeNull();
+	});
+
+	it('keeps a fix that really is on the stated island', () => {
+		const result = validateReportInput(good, 's', 'web');
+		expect(result.ok).toBe(true);
+		if (result.ok) expect(result.input.latitude).toBeCloseTo(25.011);
+	});
+});

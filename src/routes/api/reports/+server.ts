@@ -49,28 +49,45 @@ export const GET: RequestHandler = async ({ setHeaders }) => {
 const MAX_REPORTS_PER_HOUR_PER_IP = 30;
 const ipLog = new Map<string, number[]>();
 
-function ipRateLimited(ip: string): boolean {
-	const now = Date.now();
-	const windowStart = now - 3600_000;
-	const timestamps = (ipLog.get(ip) ?? []).filter((t) => t >= windowStart);
-	timestamps.push(now);
-	ipLog.set(ip, timestamps);
+function recentIpHits(ip: string): number[] {
+	const windowStart = Date.now() - 3600_000;
+	return (ipLog.get(ip) ?? []).filter((t) => t >= windowStart);
+}
+
+/** Read-only check — never charges the quota, so a rejected request is free. */
+function ipRateLimited(ip: string | null): boolean {
+	if (ip === null) return false;
+	return recentIpHits(ip).length >= MAX_REPORTS_PER_HOUR_PER_IP;
+}
+
+/**
+ * Charge one report against an IP. Called only after a submission validates,
+ * so malformed requests can't burn a shared carrier-NAT allowance and lock
+ * out every other subscriber behind that address.
+ */
+function recordIpHit(ip: string | null): void {
+	if (ip === null) return;
+	const hits = recentIpHits(ip);
+	hits.push(Date.now());
+	ipLog.set(ip, hits);
 	if (ipLog.size > 10_000) {
 		// Bound memory: drop the stalest entries wholesale.
 		for (const key of [...ipLog.keys()].slice(0, 5_000)) ipLog.delete(key);
 	}
-	return timestamps.length > MAX_REPORTS_PER_HOUR_PER_IP;
 }
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
 	const provider = await getProvider();
 	const sessionId = getSessionId(cookies);
 
-	let ip = 'unknown';
+	// null = the adapter can't tell us the address. Everyone would otherwise
+	// share one "unknown" bucket, so 30 reports would lock out the whole
+	// instance; skip the IP limit entirely and rely on the session limit.
+	let ip: string | null = null;
 	try {
-		ip = getClientAddress();
+		ip = getClientAddress() || null;
 	} catch {
-		// adapter couldn't determine an address — fall through to session limit
+		ip = null;
 	}
 	const recent = await provider.countRecentReports(sessionId, Date.now() - 3600_000);
 	if (recent >= MAX_REPORTS_PER_HOUR || ipRateLimited(ip)) {
@@ -94,6 +111,8 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
 	if (!result.ok) {
 		return json({ ok: false, error: result.error }, { status: 400 });
 	}
+	// Passed validation, so it counts against the IP allowance from here on.
+	recordIpHit(ip);
 
 	// One voice per person per outage: a bare confirm (no note, no photo) from
 	// a session that already reported this area inside the cluster window adds
