@@ -12,6 +12,7 @@
 		ISSUE_TYPES,
 		RESTORED_PREFIX,
 		areaCoords,
+		areasForIsland,
 		distanceKm,
 		knownArea,
 		nearestArea,
@@ -39,13 +40,33 @@
 	let placeText = $state(startIsland ? (knownArea(startIsland, prefillArea) ?? '') : '');
 	/** Set when a suggestion is picked; null while the text is free-typed. */
 	let place = $state<PlaceSuggestion | null>(null);
+	/** Sentinel for "none of these — let me type it". */
+	const OTHER_AREA = '__other__';
 	/**
-	 * The area actually submitted — the coarse settlement, never the street. A
-	 * picked suggestion carries its own; free text is taken at face value. Areas
-	 * are the clustering key, so a street address here would give every reporter
-	 * a cluster of one and nothing would ever reach verified.
+	 * What the reporter chose when correcting the area, or '' while they're happy
+	 * with the guess. Reset whenever a new place is picked.
 	 */
-	const area = $derived(place ? place.area : placeText.trim());
+	let areaChoice = $state('');
+	let areaTyped = $state('');
+
+	/**
+	 * The area actually submitted — the coarse settlement, never the street. Areas
+	 * are the clustering key, so a street address here would give every reporter a
+	 * cluster of one and nothing would ever reach verified.
+	 *
+	 * When a street is picked the area is only ever a GUESS: no dataset divides
+	 * Nassau into neighbourhoods, so it comes either from a geocoder whose entire
+	 * Bahamian neighbourhood vocabulary is a handful of stray points, or from
+	 * nearest-of-our-own-centroids, which is a Voronoi cell rather than a real
+	 * boundary. The reporter is standing in the place and is the better authority,
+	 * so their correction always wins.
+	 */
+	const area = $derived(
+		areaChoice === OTHER_AREA
+			? areaTyped.trim()
+			: areaChoice || (place ? place.area : placeText.trim())
+	);
+
 	let stillOut = $state(true);
 	let description = $state('');
 	let photoDataUrl = $state<string | null>(null);
@@ -53,6 +74,29 @@
 	let coords = $state<{ lat: number; lng: number } | null>(null);
 	/** True while `coords` came from a picked suggestion rather than the device. */
 	let coordsFromPlace = $state(false);
+
+	/**
+	 * Areas to offer as corrections: the guess first, then the nearest known
+	 * settlements to the pin. Distance-ordered because the right answer is
+	 * usually one the guess narrowly lost to — Acklins Street was labelled
+	 * Englerston with Oakes Field and Grants Town within 90 m of each other.
+	 */
+	const areaOptions = $derived.by(() => {
+		const picked = place;
+		const at = coords;
+		if (!picked || !at) return [];
+		const near = areasForIsland(picked.island)
+			.map((a) => {
+				const c = areaCoords(picked.island, a);
+				return c ? { a, km: distanceKm(at.lat, at.lng, c[0], c[1]) } : null;
+			})
+			.filter((x): x is { a: string; km: number } => x !== null)
+			.sort((x, y) => x.km - y.km)
+			.slice(0, 8)
+			.map((x) => x.a);
+		// The provider's own guess may be a name our list doesn't carry.
+		return near.includes(picked.area) ? near : [picked.area, ...near];
+	});
 	/**
 	 * Idempotency key for the report being composed. Minted once and reused by
 	 * every retry — manual or from the offline queue — so a submission whose
@@ -174,6 +218,10 @@
 		coords = { lat: suggestion.latitude, lng: suggestion.longitude };
 		coordsFromPlace = true;
 		locationMsg = '';
+		// A new street means a new guess; any correction made for the previous
+		// one no longer applies.
+		areaChoice = '';
+		areaTyped = '';
 	}
 
 	/**
@@ -186,6 +234,8 @@
 	 * attached to text they've since changed.
 	 */
 	function onPlaceCleared(): void {
+		areaChoice = '';
+		areaTyped = '';
 		if (!coordsFromPlace) return;
 		coords = null;
 		coordsFromPlace = false;
@@ -224,6 +274,11 @@
 	 * that each one has known settlement centroids.
 	 */
 	function areaMismatch(): { typed: string; suggested: string } | null {
+		// An explicit correction is the reporter overruling our guess on purpose.
+		// Warning them that it disagrees with the pin would be arguing with the
+		// answer we just asked them for — and our own area centroids are exactly
+		// the thing that can't be trusted here.
+		if (areaChoice !== '') return null;
 		if (!coords || !island) return null;
 		const typed = knownArea(island, area);
 		if (!typed) return null;
@@ -351,6 +406,8 @@
 						island = '';
 						placeText = '';
 						place = null;
+						areaChoice = '';
+						areaTyped = '';
 						// A genuinely new report, so it gets its own idempotency key.
 						attemptId = null;
 						description = '';
@@ -421,6 +478,8 @@
 						island = '';
 						placeText = '';
 						place = null;
+						areaChoice = '';
+						areaTyped = '';
 						// A genuinely new report, so it gets its own idempotency key.
 						attemptId = null;
 						description = '';
@@ -522,6 +581,44 @@
 				oncleared={onPlaceCleared}
 			/>
 		</div>
+
+		{#if place && areaOptions.length > 0}
+			<!--
+				The street comes from a real address lookup; the AREA next to it is a
+				guess, and a shaky one — nothing maps Nassau's neighbourhood
+				boundaries, so it is either a geocoder's sparse gazetteer or our own
+				nearest-centroid. Showing it as settled fact is how a report ends up
+				filed somewhere the reporter has never lived. So: show the guess,
+				say plainly that it is one, and let the person standing there fix it.
+			-->
+			<div class="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
+				<p class="text-xs leading-relaxed text-amber-900">
+					Which area is this? We've guessed <b>{area || place.area}</b>, but our
+					neighbourhood boundaries are rough — <b>please check it</b>. This is what groups your
+					report with your neighbours'.
+				</p>
+				<select
+					bind:value={areaChoice}
+					class="mt-2 w-full rounded-lg border-amber-300 bg-white text-sm focus:border-gold-400 focus:ring-gold-400"
+				>
+					{#each areaOptions as a (a)}
+						<option value={a === place.area ? '' : a}>
+							{a}{a === place.area ? ' (our guess)' : ''}
+						</option>
+					{/each}
+					<option value={OTHER_AREA}>Somewhere else — let me type it…</option>
+				</select>
+				{#if areaChoice === OTHER_AREA}
+					<input
+						type="text"
+						bind:value={areaTyped}
+						maxlength="80"
+						placeholder="e.g. Englerston"
+						class="mt-2 w-full rounded-lg border-amber-300 bg-white text-sm focus:border-gold-400 focus:ring-gold-400"
+					/>
+				{/if}
+			</div>
+		{/if}
 		<div class="mt-2 flex items-center gap-3">
 			<button
 				class="rounded-lg bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700 ring-1 ring-navy-100 hover:bg-navy-100 disabled:opacity-50"
@@ -535,8 +632,7 @@
 			{/if}
 		</div>
 		<p class="mt-1 text-[11px] text-slate-400">
-			The public map shows your report rounded to about 11 m — the right block, never your exact address
-			stays private.
+			The public map rounds your report to about 11 m — the right block, never your exact address.
 		</p>
 
 		<!-- Status -->
