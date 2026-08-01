@@ -9,7 +9,7 @@
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { fallbackCoords, familyOf, REPORT_TTL_HOURS, roundCoord } from '$lib/constants';
+import { fallbackCoords, familyOf, REPORT_TTL_HOURS, RESTORED_PREFIX, roundCoord } from '$lib/constants';
 import type {
 	AdminAnalytics,
 	AreaAlert,
@@ -18,6 +18,7 @@ import type {
 	ContactMessage,
 	EventStatus,
 	HistoryStats,
+	IssueFamily,
 	IssueType,
 	NewReportInput,
 	Notice,
@@ -232,6 +233,10 @@ export class SupabaseProvider implements DataProvider {
 				longitude,
 				description: input.description ?? null,
 				photo_urls: input.photoUrls ?? [],
+				// Restoration signals are visible on the map (green dot) but are
+				// stored resolved so they never count as outage evidence (the
+				// clustering functions skip resolved reports — migration 0011).
+				status: input.description?.startsWith(RESTORED_PREFIX) ? 'resolved' : 'reported',
 				expires_at: expiresAt
 			})
 			.select('*')
@@ -271,14 +276,19 @@ export class SupabaseProvider implements DataProvider {
 		sessionId: string,
 		island: string,
 		area: string,
+		issueFamily: IssueFamily,
 		sinceIso: string
 	): Promise<boolean> {
+		// Escape ilike wildcards so a % or _ typed into an area name can't
+		// broaden the match.
+		const areaPattern = area.replace(/([%_\\])/g, '\\$1');
 		const { count, error } = await this.db
 			.from('reports')
 			.select('id', { count: 'exact', head: true })
 			.eq('session_id', sessionId)
 			.eq('island', island)
-			.ilike('area', area)
+			.eq('issue_family', issueFamily)
+			.ilike('area', areaPattern)
 			.gte('created_at', sinceIso);
 		if (error) throw new Error(`hasRecentAreaReport: ${error.message}`);
 		return (count ?? 0) > 0;
@@ -635,6 +645,12 @@ export class SupabaseProvider implements DataProvider {
 			.select('*');
 		if (claimError) throw new Error(`takePendingAlerts claim: ${claimError.message}`);
 		return (claimed as AlertRow[]).map(rowToAlert);
+	}
+
+	async requeueAlert(id: string): Promise<void> {
+		// Bounded: after 3 total attempts the alert stays consumed.
+		const { error } = await this.db.rpc('requeue_area_alert', { p_alert_id: id });
+		if (error) throw new Error(`requeueAlert: ${error.message}`);
 	}
 
 	async listFollowers(): Promise<AreaFollower[]> {

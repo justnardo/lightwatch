@@ -18,6 +18,7 @@ import type {
 	ContactMessage,
 	EventStatus,
 	HistoryStats,
+	IssueFamily,
 	NewReportInput,
 	Notice,
 	OutageEvent,
@@ -44,11 +45,13 @@ export interface DataProvider {
 	/** Reports created by this session since the given timestamp (rate limiting). */
 	countRecentReports(sessionId: string, sinceMs: number): Promise<number>;
 	/** Whether this session already reported this island/area (case-insensitive)
-	 * since the given time — used to absorb duplicate one-tap confirms. */
+	 * in the same issue family since the given time — used to absorb duplicate
+	 * one-tap confirms without swallowing reports about a different problem. */
 	hasRecentAreaReport(
 		sessionId: string,
 		island: string,
 		area: string,
+		issueFamily: IssueFamily,
 		sinceIso: string
 	): Promise<boolean>;
 
@@ -93,6 +96,8 @@ export interface DataProvider {
 	deletePushSubscription(id: string): Promise<void>;
 	/** Dequeue up to `limit` unsent alerts, marking them sent. */
 	takePendingAlerts(limit: number): Promise<AreaAlert[]>;
+	/** Put a failed alert back in the outbox for a later drain (bounded retries). */
+	requeueAlert(id: string): Promise<void>;
 
 	/** Admin surfaces for the alert system. */
 	listFollowers(): Promise<AreaFollower[]>;

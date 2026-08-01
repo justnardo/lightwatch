@@ -11,6 +11,7 @@
  * the server console so the flow is fully testable in demo mode.
  */
 
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { MAX_WA_MESSAGES_PER_HOUR } from '$lib/constants';
@@ -62,10 +63,30 @@ function extractMessages(payload: unknown): CloudApiMessage[] {
 	return out;
 }
 
+/**
+ * Meta signs every webhook delivery: X-Hub-Signature-256 is an HMAC-SHA256 of
+ * the raw body keyed with the app secret. Without this check anyone who knows
+ * the URL can forge inbound messages — spoofing reporters, minting fake
+ * "verified" clusters, and unsubscribing real followers. Fails closed: no
+ * WHATSAPP_APP_SECRET configured means no POST is accepted at all.
+ */
+function verifySignature(rawBody: string, header: string | null): boolean {
+	const secret = env.WHATSAPP_APP_SECRET;
+	if (!secret || !header?.startsWith('sha256=')) return false;
+	const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
+	const got = Buffer.from(header.slice('sha256='.length));
+	const want = Buffer.from(expected);
+	return got.length === want.length && timingSafeEqual(got, want);
+}
+
 export const POST: RequestHandler = async ({ request, url }) => {
 	let payload: unknown;
 	try {
-		payload = await request.json();
+		const rawBody = await request.text();
+		if (!verifySignature(rawBody, request.headers.get('x-hub-signature-256'))) {
+			return json({ ok: false, error: 'Invalid signature.' }, { status: 401 });
+		}
+		payload = JSON.parse(rawBody);
 	} catch {
 		return json({ ok: false }, { status: 400 });
 	}

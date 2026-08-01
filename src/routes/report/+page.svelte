@@ -11,6 +11,7 @@
 		ISSUE_TYPES,
 		NP_AREA_COORDS,
 		NP_AREAS,
+		RESTORED_PREFIX,
 		distanceKm,
 		knownNPArea,
 		nearestIsland,
@@ -134,7 +135,7 @@
 	function buildDescription(): string | null {
 		const restoredNote =
 			!stillOut && issueType !== 'broken_streetlight' && issueType !== 'appliance_damage'
-				? '[Power restored] '
+				? `${RESTORED_PREFIX} `
 				: '';
 		const text = (restoredNote + description.trim()).trim();
 		return text.length > 0 ? text : null;
