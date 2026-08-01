@@ -116,8 +116,12 @@ function rowToEvent(row: EventRow): OutageEvent {
 		id: row.id,
 		island: row.island,
 		area: row.area,
-		centerLatitude: row.center_latitude === null ? null : Number(row.center_latitude),
-		centerLongitude: row.center_longitude === null ? null : Number(row.center_longitude),
+		// Clustering runs in Postgres and averages the stored ~1 m coordinates, so
+		// the centre is rounded here on the way out — a one-report cluster would
+		// otherwise republish the exact fix that reportToPublic deliberately blurs.
+		centerLatitude: row.center_latitude === null ? null : roundCoord(Number(row.center_latitude)),
+		centerLongitude:
+			row.center_longitude === null ? null : roundCoord(Number(row.center_longitude)),
 		issueFamily: row.issue_family as OutageEvent['issueFamily'],
 		dominantIssueType: row.dominant_issue_type as IssueType | null,
 		status: row.status as EventStatus,
@@ -226,12 +230,27 @@ export class SupabaseProvider implements DataProvider {
 		if (error) throw new Error(`findByClientReportId: ${error.message}`);
 		if (!data) return null;
 		const report = rowToReport(data as ReportRow);
+
+		// The stored row can legitimately have no cluster yet: if the original
+		// request's INSERT committed but link_report_to_cluster then failed,
+		// createReport threw with the row already written. The client retried and
+		// landed here. Returning it unlinked would leave a real report out of
+		// every verification count permanently, so finish the job now.
+		let eventId = report.outageEventId;
+		if (!eventId) {
+			const { data: linked, error: rpcError } = await this.db.rpc('link_report_to_cluster', {
+				p_report_id: report.id
+			});
+			if (rpcError) throw new Error(`link_report_to_cluster (replay): ${rpcError.message}`);
+			eventId = (linked as string | null) ?? null;
+		}
+
 		let event: OutageEvent | null = null;
-		if (report.outageEventId) {
+		if (eventId) {
 			const { data: eventRow } = await this.db
 				.from('outage_events')
 				.select('*')
-				.eq('id', report.outageEventId)
+				.eq('id', eventId)
 				.single();
 			if (eventRow) event = rowToEvent(eventRow as EventRow);
 		}

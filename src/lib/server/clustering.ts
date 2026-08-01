@@ -8,7 +8,12 @@
  *   overlapping power_loss event instead (proof-of-event for future claims)
  */
 
-import { CLUSTER_WINDOW_HOURS, RESOLVED_VISIBLE_HOURS, VERIFY_THRESHOLD } from '$lib/constants';
+import {
+	CLUSTER_WINDOW_HOURS,
+	RESOLVED_VISIBLE_HOURS,
+	roundCoord,
+	VERIFY_THRESHOLD
+} from '$lib/constants';
 import type { OutageEvent, Report } from '$lib/types';
 
 const WINDOW_MS = CLUSTER_WINDOW_HOURS * 3600_000;
@@ -98,8 +103,11 @@ export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEve
 		firstReportedAt: first,
 		lastReportedAt: last,
 		dominantIssueType: dominant,
-		centerLatitude: coordCount > 0 ? latSum / coordCount : event.centerLatitude,
-		centerLongitude: coordCount > 0 ? lngSum / coordCount : event.centerLongitude,
+		// Rounded like any other public coordinate. A cluster holding a single
+		// report has that reporter's own fix as its centre, so an unrounded
+		// centre would publish the ~1 m position the report itself withholds.
+		centerLatitude: coordCount > 0 ? roundCoord(latSum / coordCount) : event.centerLatitude,
+		centerLongitude: coordCount > 0 ? roundCoord(lngSum / coordCount) : event.centerLongitude,
 		status: terminal
 			? event.status
 			: reporters.size >= VERIFY_THRESHOLD

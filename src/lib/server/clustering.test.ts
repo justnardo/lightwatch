@@ -106,6 +106,18 @@ describe('assignToEvent', () => {
 });
 
 describe('recomputeEvent', () => {
+	it('rounds the cluster centre so a lone reporter is not pinpointed', () => {
+		// Reports are stored at ~1 m now. A cluster with one report has that
+		// reporter's own fix as its centre, and event centres are published on the
+		// map, the public API and area pages — so the centre has to be blurred to
+		// the same ~11 m the report itself is, or the privacy notice is a lie.
+		const event = makeEvent();
+		const solo = makeReport({ latitude: 25.0403987, longitude: -77.2967123 });
+		const updated = recomputeEvent(event, [solo]);
+		expect(updated.centerLatitude).toBe(25.0404);
+		expect(updated.centerLongitude).toBe(-77.2967);
+	});
+
 	it('counts unique reporters, not raw submissions', () => {
 		const event = makeEvent();
 		const spammer = [

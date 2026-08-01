@@ -286,8 +286,10 @@ export class DemoProvider implements DataProvider {
 				id: `event-${this.eventSeq}`,
 				island: report.island,
 				area: report.area,
-				centerLatitude: report.latitude,
-				centerLongitude: report.longitude,
+				// A brand-new cluster's centre IS this one reporter's fix, so it must
+				// be rounded like any other published coordinate.
+				centerLatitude: report.latitude === null ? null : roundCoord(report.latitude),
+				centerLongitude: report.longitude === null ? null : roundCoord(report.longitude),
 				issueFamily: report.issueFamily as 'power_loss' | 'streetlight',
 				dominantIssueType: report.issueType,
 				status: 'monitoring',

@@ -16,15 +16,25 @@ let cached: GeocodeProvider | null | undefined;
 export function getGeocodeProvider(): GeocodeProvider | null {
 	if (cached !== undefined) return cached;
 	if (env.GEOCODING_DISABLED === '1') {
-		// Escape hatch: the built-in settlement list still works, so the form
-		// keeps functioning with no outbound address lookups at all.
 		cached = null;
 	} else if (env.GOOGLE_PLACES_API_KEY) {
 		cached = createGoogleProvider(env.GOOGLE_PLACES_API_KEY);
 	} else if (env.MAPBOX_TOKEN) {
 		cached = createMapboxProvider(env.MAPBOX_TOKEN);
-	} else {
+	} else if (env.GEOCODING_PROVIDER === 'nominatim') {
+		// Opt-in only. OpenStreetMap's public instance asks for no more than one
+		// request a second and no per-keystroke autocomplete, and this app is
+		// serverless — instances don't share a counter, so no in-process limiter
+		// can honestly promise a global rate. Pointing an unattended deployment
+		// at a free community service by default is the wrong side of that
+		// bargain, so it takes a deliberate flag (and, at any real volume, a
+		// self-hosted instance).
 		cached = createNominatimProvider();
+	} else {
+		// No provider configured. The form is fully usable: the ~250 built-in
+		// settlements are matched on the device, and "Use my location" still
+		// pins accurately. Only street-level search is absent.
+		cached = null;
 	}
 	return cached;
 }

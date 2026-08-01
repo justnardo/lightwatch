@@ -23,6 +23,7 @@
 		locating: boolean;
 		onuselocation: () => void;
 		onselect: (suggestion: PlaceSuggestion) => void;
+		oncleared: () => void;
 	}
 
 	let {
@@ -31,7 +32,8 @@
 		selected = $bindable(),
 		locating,
 		onuselocation,
-		onselect
+		onselect,
+		oncleared
 	}: Props = $props();
 
 	const MIN_REMOTE_LEN = 3;
@@ -99,8 +101,14 @@
 	}
 
 	function onInput(): void {
-		// Editing after a pick means the pin no longer matches the text.
-		selected = null;
+		// Editing after a pick means the pin no longer matches the text. Telling
+		// the parent matters: it holds the coordinate, and leaving the old
+		// suggestion's pin attached to a newly-typed area would file the report
+		// at the previous address under the new name.
+		if (selected) {
+			selected = null;
+			oncleared();
+		}
 		open = true;
 		active = -1;
 	}

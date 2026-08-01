@@ -51,6 +51,8 @@
 	let photoDataUrl = $state<string | null>(null);
 	let photoError = $state('');
 	let coords = $state<{ lat: number; lng: number } | null>(null);
+	/** True while `coords` came from a picked suggestion rather than the device. */
+	let coordsFromPlace = $state(false);
 	/**
 	 * Idempotency key for the report being composed. Minted once and reused by
 	 * every retry — manual or from the offline queue — so a submission whose
@@ -112,6 +114,7 @@
 				lat: preciseCoord(pos.coords.latitude),
 				lng: preciseCoord(pos.coords.longitude)
 			};
+			coordsFromPlace = false;
 			locating = false;
 			const guessed = nearestIsland(coords.lat, coords.lng);
 			if (guessed && island === islandAtRequest) {
@@ -169,7 +172,23 @@
 	 */
 	function onPlaceSelected(suggestion: PlaceSuggestion): void {
 		coords = { lat: suggestion.latitude, lng: suggestion.longitude };
+		coordsFromPlace = true;
 		locationMsg = '';
+	}
+
+	/**
+	 * The reporter edited the text away from the suggestion it was showing. Drop
+	 * the pin that suggestion supplied, or the report files at the old address
+	 * under the newly-typed area name — and for a custom area areaMismatch()
+	 * can't catch it, because it only compares against known settlements.
+	 *
+	 * A device fix survives: that's the reporter's own position, not a guess
+	 * attached to text they've since changed.
+	 */
+	function onPlaceCleared(): void {
+		if (!coordsFromPlace) return;
+		coords = null;
+		coordsFromPlace = false;
 	}
 
 	function onPhotoChange(e: Event): void {
@@ -337,6 +356,7 @@
 						description = '';
 						photoDataUrl = null;
 						coords = null;
+						coordsFromPlace = false;
 						locationMsg = '';
 						areaWarning = null;
 						resultEvent = null;
@@ -406,6 +426,7 @@
 						description = '';
 						photoDataUrl = null;
 						coords = null;
+						coordsFromPlace = false;
 						locationMsg = '';
 						areaWarning = null;
 						resultEvent = null;
@@ -498,6 +519,7 @@
 				{locating}
 				onuselocation={useMyLocation}
 				onselect={onPlaceSelected}
+				oncleared={onPlaceCleared}
 			/>
 		</div>
 		<div class="mt-2 flex items-center gap-3">

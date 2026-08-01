@@ -29,9 +29,15 @@
 					data exports alike.
 				</li>
 				<li>
-					We never receive or store your street address. If you search for one, the lookup happens
-					on our server and only the resulting map coordinate is kept — the address text itself is
-					never saved to your report.
+					If you <strong>search</strong> for a street, that text is sent to our server and on to our
+					geocoding provider (currently Mapbox) to look it up, and is held in a short-lived cache
+					for about 10 minutes so a repeat search doesn't need another lookup. It is
+					<strong>never saved to your report and never published</strong> — only the map coordinate
+					it resolved to is kept.
+				</li>
+				<li>
+					You never have to search. Picking your area from the built-in list, or using your device
+					location, involves no third party at all.
 				</li>
 				<li>Area-level clusters, which is what most of the map shows, are coarser still.</li>
 			</ul>
