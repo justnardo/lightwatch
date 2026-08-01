@@ -156,7 +156,7 @@
 		<div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:grid-cols-3">
 			<div>
 				<div class="flex items-center gap-2">
-					<img src="/logo.png" alt="" class="h-8 w-8 rounded bg-white/90 object-contain p-0.5" />
+					<img src="/logo-dark.png" alt="" class="h-9 w-9 object-contain" />
 					<span class="font-extrabold text-white">LightWatch<span class="text-gold-400">242</span></span>
 				</div>
 				<p class="mt-2 text-xs leading-relaxed text-navy-200">
