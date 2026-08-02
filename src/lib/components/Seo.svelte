@@ -4,12 +4,19 @@
 	// Per-page social/search metadata. The root layout carries the site-wide
 	// tags (og:type, og:site_name, og:url, canonical); each public page renders
 	// this once so shared links preview with a page-specific title,
-	// description, and the live-map card image.
+	// description, and the branded share card.
+	//
+	// The card is deliberately a small JPEG. WhatsApp — the way most of this
+	// site will actually spread — gives up on link-preview images long before a
+	// megabyte and simply renders no picture at all, with no error to notice.
+	// Keep /share-card.jpg comfortably under a few hundred KB and at the 1200x630
+	// declared below; those two numbers are the whole contract.
 	let {
 		title,
 		description,
-		image = '/share-card-map.jpg',
-		imageAlt = 'Live map of community-reported power outages across The Bahamas on LightWatch242'
+		image = '/share-card.jpg',
+		imageAlt =
+			'LightWatch242 — community-powered power outage reporting across The Bahamas'
 	}: {
 		title: string;
 		description: string;
