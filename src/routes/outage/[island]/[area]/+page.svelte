@@ -6,7 +6,7 @@
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
-	import { EVENT_STATUS_META, ISSUE_TYPES } from '$lib/constants';
+	import { eventStatusMeta, ISSUE_TYPES } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import { areaPath } from '$lib/slug';
 
@@ -109,7 +109,7 @@
 
 	<!-- Status card -->
 	{#if primary}
-		{@const meta = EVENT_STATUS_META[primary.status]}
+		{@const meta = eventStatusMeta(primary.status, primary.uniqueReporterCount)}
 		<div class="mt-4 rounded-2xl border-l-4 bg-white p-5 shadow-sm ring-1 ring-slate-100" style="border-color:{meta.color}">
 			<div class="flex items-center justify-between gap-2">
 				<span class="rounded-full px-3 py-1 text-xs font-bold text-white" style="background:{meta.color}">

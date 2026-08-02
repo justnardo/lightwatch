@@ -580,5 +580,31 @@ export const EVENT_STATUS_META: Record<EventStatus, { label: string; color: stri
 	expired: { label: 'Expired', color: '#94a3b8' }
 };
 
+/**
+ * The badge a cluster shows the public.
+ *
+ * `monitoring` spans everything below VERIFY_THRESHOLD, so no single label is
+ * honest across it: with two reporters "Multiple Reports" is right, but with
+ * one it announces corroboration that doesn't exist. That matters more than it
+ * looks — the whole point of the platform is the line between one person's
+ * report and a community-verified outage, and overstating the small end
+ * cheapens the verified end. It is also the common case at launch, when nearly
+ * every cluster has a single reporter.
+ *
+ * Pass the cluster's unique reporter count and the label follows the facts.
+ * EVENT_STATUS_META stays the canonical map for places that list the statuses
+ * generically (the admin status picker), where no one cluster is in view.
+ */
+export function eventStatusMeta(
+	status: EventStatus,
+	uniqueReporterCount: number
+): { label: string; color: string } {
+	const meta = EVENT_STATUS_META[status];
+	if (status === 'monitoring' && uniqueReporterCount <= 1) {
+		return { label: '1 Report', color: meta.color };
+	}
+	return meta;
+}
+
 export const DISCLAIMER =
 	'LightWatch242 is a community reporting platform and is not affiliated with Bahamas Power and Light or any official utility provider. Reports shown are community-submitted and may require verification.';

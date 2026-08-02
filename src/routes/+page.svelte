@@ -8,7 +8,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import ShareButtons from '$lib/components/ShareButtons.svelte';
 	import { getConfirmedMap, markConfirmed } from '$lib/confirmed';
-	import { EVENT_STATUS_META } from '$lib/constants';
+	import { eventStatusMeta } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import { areaPath } from '$lib/slug';
 	import type { Notice, OutageEvent, PublicReport } from '$lib/types';
@@ -237,7 +237,7 @@
 			{:else}
 				<ul class="px-3 pb-2">
 					{#each activeEvents as event (event.id)}
-						{@const meta = EVENT_STATUS_META[event.status]}
+						{@const meta = eventStatusMeta(event.status, event.uniqueReporterCount)}
 						<li
 							class="mb-1.5 rounded-xl border-l-4 bg-slate-50 px-3 py-2.5"
 							style="border-color:{meta.color}"

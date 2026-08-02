@@ -3,7 +3,7 @@
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
-	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
+	import { eventStatusMeta, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import { FAMILY_ICON_COLOR } from '$lib/icons';
 	import type { AreaStat, IssueType, OutageEvent, PublicReport } from '$lib/types';
@@ -206,7 +206,7 @@
 				{:else}
 					<ul class="mt-3 space-y-2">
 						{#each activeEvents as event (event.id)}
-							{@const meta = EVENT_STATUS_META[event.status]}
+							{@const meta = eventStatusMeta(event.status, event.uniqueReporterCount)}
 							<li class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
 								<div class="min-w-0">
 									<div class="truncate text-sm font-bold text-navy-800">{event.area}</div>

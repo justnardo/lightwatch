@@ -6,10 +6,12 @@ import {
 	ISLANDS,
 	NP_AREAS,
 	NP_AREA_COORDS,
+	VERIFY_THRESHOLD,
 	areaCoords,
 	areasForIsland,
 	coordsMatchIsland,
 	distanceKm,
+	eventStatusMeta,
 	fallbackCoords,
 	islandsWithArea,
 	knownArea,
@@ -206,5 +208,31 @@ describe('fallbackCoords', () => {
 				expect(nearestIsland(coords![0], coords![1]), `${area}, ${island}`).toBe(island);
 			}
 		}
+	});
+});
+
+describe('eventStatusMeta', () => {
+	it('never announces "Multiple Reports" for a lone reporter', () => {
+		// The launch-day case: one person files, the cluster sits below the
+		// verify threshold, and the badge must not imply corroboration.
+		expect(eventStatusMeta('monitoring', 1).label).toBe('1 Report');
+		expect(eventStatusMeta('monitoring', 0).label).toBe('1 Report');
+	});
+
+	it('says "Multiple Reports" once a second person corroborates', () => {
+		expect(eventStatusMeta('monitoring', 2).label).toBe('Multiple Reports');
+		expect(eventStatusMeta('monitoring', VERIFY_THRESHOLD - 1).label).toBe('Multiple Reports');
+	});
+
+	it('leaves every other status alone, whatever the count', () => {
+		expect(eventStatusMeta('active', 1).label).toBe('Verified Outage');
+		expect(eventStatusMeta('active', VERIFY_THRESHOLD).label).toBe('Verified Outage');
+		expect(eventStatusMeta('possibly_restored', 1).label).toBe('Possibly Restored');
+		expect(eventStatusMeta('resolved', 1).label).toBe('Resolved');
+		expect(eventStatusMeta('expired', 1).label).toBe('Expired');
+	});
+
+	it('keeps the colour of the underlying status', () => {
+		expect(eventStatusMeta('monitoring', 1).color).toBe(eventStatusMeta('monitoring', 5).color);
 	});
 });
