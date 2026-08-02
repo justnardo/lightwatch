@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { WIDE_CARD, type ShareCard } from '$lib/shareCard';
 
 	// Per-page social/search metadata. The root layout carries the site-wide
 	// tags (og:type, og:site_name, og:url, canonical); each public page renders
@@ -9,24 +10,31 @@
 	// The card is deliberately a small JPEG. WhatsApp — the way most of this
 	// site will actually spread — gives up on link-preview images long before a
 	// megabyte and simply renders no picture at all, with no error to notice.
-	// Keep /share-card.jpg comfortably under a few hundred KB and at the 1200x630
-	// declared below; those two numbers are the whole contract.
+	// Keep both cards comfortably under a few hundred KB.
+	//
+	// Which card, and therefore which dimensions, depends on the crawler asking:
+	// the root layout picks it from the User-Agent (src/lib/shareCard.ts). The
+	// width/height below must keep describing the image actually served, so they
+	// come from the card rather than being hardcoded.
 	let {
 		title,
 		description,
-		image = '/share-card.jpg',
-		imageAlt =
-			'LightWatch242 — community-powered power outage reporting across The Bahamas'
+		image,
+		imageAlt
 	}: {
 		title: string;
 		description: string;
+		/** Override the crawler-picked card. Assumed 1.91:1, like the wide card. */
 		image?: string;
 		imageAlt?: string;
 	} = $props();
 
-	const absImage = $derived(
-		image.startsWith('http') ? image : `${page.data.origin ?? ''}${image}`
-	);
+	const card = $derived((page.data.shareCard as ShareCard | undefined) ?? WIDE_CARD);
+	const src = $derived(image ?? card.url);
+	// An override is a bare path with no dimensions of its own, so fall back to
+	// the wide card's — the shape every override so far has been.
+	const dims = $derived(image ? WIDE_CARD : card);
+	const absImage = $derived(src.startsWith('http') ? src : `${page.data.origin ?? ''}${src}`);
 </script>
 
 <svelte:head>
@@ -35,9 +43,9 @@
 	<meta property="og:title" content={title} />
 	<meta property="og:description" content={description} />
 	<meta property="og:image" content={absImage} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content={imageAlt} />
+	<meta property="og:image:width" content={String(dims.width)} />
+	<meta property="og:image:height" content={String(dims.height)} />
+	<meta property="og:image:alt" content={imageAlt ?? card.alt} />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={description} />
