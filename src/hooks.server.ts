@@ -38,5 +38,23 @@ const session: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle = sequence(Sentry.sentryHandle(), session);
+/**
+ * The og:image a page renders now depends on who asked for it (see
+ * src/lib/shareCard.ts), which makes the HTML no longer a single cacheable
+ * response. Without this, one edge cache entry populated by Facebook's crawler
+ * would be replayed to WhatsApp's, quietly undoing the whole thing — and it
+ * would only show up as a badly cropped preview, long after the fact.
+ *
+ * HTML only. /api responses are deliberately CDN-cached on their own terms and
+ * don't vary by client.
+ */
+const varyOnUserAgent: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	if (!event.url.pathname.startsWith('/api') && response.headers.get('content-type')?.includes('text/html')) {
+		response.headers.append('Vary', 'User-Agent');
+	}
+	return response;
+};
+
+export const handle = sequence(Sentry.sentryHandle(), session, varyOnUserAgent);
 export const handleError = Sentry.handleErrorWithSentry();
