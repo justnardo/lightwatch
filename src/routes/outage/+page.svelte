@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import Seo from '$lib/components/Seo.svelte';
-	import { EVENT_STATUS_META } from '$lib/constants';
+	import { eventStatusMeta } from '$lib/constants';
 	import { timeAgo } from '$lib/format';
 	import { areaPath } from '$lib/slug';
 
@@ -38,8 +38,11 @@
 	description="Check the live outage status of your neighbourhood: every area of New Providence and the Family Islands with community-reported power outages and streetlight issues."
 />
 
-{#snippet statusBadge(status: 'active' | 'monitoring' | 'possibly_restored' | 'resolved')}
-	{@const meta = EVENT_STATUS_META[status]}
+{#snippet statusBadge(
+	status: 'active' | 'monitoring' | 'possibly_restored' | 'resolved',
+	reporters: number
+)}
+	{@const meta = eventStatusMeta(status, reporters)}
 	<span
 		class="flex shrink-0 items-center gap-1.5 text-[11px] font-bold whitespace-nowrap"
 		style="color:{meta.color}"
@@ -57,7 +60,7 @@
 	</span>
 {/snippet}
 
-{#snippet areaRow(link: { area: string; island: string; status: string | null })}
+{#snippet areaRow(link: { area: string; island: string; status: string | null; reporters: number })}
 	<a
 		href={areaPath(link.island, link.area)}
 		class="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-navy-50/60"
@@ -65,7 +68,7 @@
 		<span class="truncate text-sm font-semibold text-navy-800">{link.area}</span>
 		<span class="flex shrink-0 items-center gap-2">
 			{#if link.status && link.status !== 'expired'}
-				{@render statusBadge(link.status as 'active' | 'monitoring' | 'possibly_restored' | 'resolved')}
+				{@render statusBadge(link.status as 'active' | 'monitoring' | 'possibly_restored' | 'resolved', link.reporters)}
 			{/if}
 			<svg
 				class="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-navy-400"
@@ -147,7 +150,7 @@
 								</span>
 								<span class="flex shrink-0 items-center gap-2">
 									{#if link.status && link.status !== 'expired'}
-										{@render statusBadge(link.status as 'active' | 'monitoring' | 'possibly_restored' | 'resolved')}
+										{@render statusBadge(link.status as 'active' | 'monitoring' | 'possibly_restored' | 'resolved', link.reporters)}
 									{/if}
 									<svg class="h-4 w-4 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
 										<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
@@ -176,7 +179,7 @@
 			</div>
 			<div class="mt-2 space-y-2">
 				{#each liveAreas as link (link.island + link.area)}
-					{@const meta = EVENT_STATUS_META[link.status!]}
+					{@const meta = eventStatusMeta(link.status!, link.reporters)}
 					<a
 						href={areaPath(link.island, link.area)}
 						class="flex items-center justify-between gap-3 rounded-2xl border-l-4 bg-white px-4 py-3.5 shadow-sm ring-1 ring-slate-100 transition-shadow hover:shadow-md"

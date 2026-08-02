@@ -2,7 +2,7 @@
 	import type { Map as LeafletMap, LayerGroup } from 'leaflet';
 	import {
 		BAHAMAS_BOUNDS,
-		EVENT_STATUS_META,
+		eventStatusMeta,
 		ISSUE_TYPES,
 		NASSAU_CENTER,
 		REPORT_STATUS_META
@@ -45,7 +45,7 @@
 	}
 
 	function eventPopup(e: OutageEvent): string {
-		const meta = EVENT_STATUS_META[e.status];
+		const meta = eventStatusMeta(e.status, e.uniqueReporterCount);
 		const type = e.dominantIssueType ? ISSUE_TYPES[e.dominantIssueType].label : 'Grid issue';
 		const held = isHeld(e)
 			? `<div style="margin-top:6px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:white;background:#f5a800">📌 Confirmed ongoing</div>`

@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
-	import { EVENT_STATUS_META, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
+	import { EVENT_STATUS_META, eventStatusMeta, ISSUE_TYPES, REPORT_STATUS_META } from '$lib/constants';
 	import { timeAgo, timeUntil } from '$lib/format';
 	import type { AreaFollower, Report } from '$lib/types';
 
@@ -584,7 +584,7 @@
 		{:else if tab === 'clusters'}
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each pagedEvents as event (event.id)}
-					{@const meta = EVENT_STATUS_META[event.status]}
+					{@const meta = eventStatusMeta(event.status, event.uniqueReporterCount)}
 					{@const isHeld = event.heldUntil != null && new Date(event.heldUntil).getTime() > Date.now()}
 					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 {isHeld ? 'ring-2 ring-gold-300' : 'ring-slate-100'}">
 						<div class="flex items-start justify-between gap-2">

@@ -47,6 +47,18 @@ In the Supabase dashboard → **SQL Editor**, run each file from
 7. `0007_fix_event_expiry.sql`
 8. `0008_moderator_cluster_tools.sql`
 9. `0009_history_stats.sql`
+10. `0010_push_subscriptions.sql`
+11. `0011_prelaunch_hardening.sql`
+12. `0012_restore_aware_reporter_probe.sql`
+13. `0013_idempotent_report_submit.sql`
+
+> Don't stop at `0009`. Skipping `0011`–`0013` leaves a database that *looks*
+> fine and miscounts quietly: verification would count appliance-damage and
+> restoration rows as outage testimony, a reporter's second outage inside one
+> window wouldn't increment the reporter count, and a retried submission after
+> a lost response would create a phantom second reporter. `ls
+> supabase/migrations/*.sql` is the authoritative list — prefer it to this one
+> if the two ever disagree.
 
 Then schedule the two background jobs (SQL Editor):
 
@@ -58,8 +70,15 @@ select cron.schedule('recompute','*   * * * *', $$ select recompute_recent_event
 > If `cron.schedule` errors, enable the **pg_cron** extension first under
 > Database → Extensions, then re-run.
 
+A third schedule runs on Vercel, not in Postgres: `vercel.json` hits
+`/api/clustering/run` once a day to expire stale clusters and drain the alert
+outbox. It's a backstop — the same maintenance pass runs on every public
+`GET /api/reports`, so with any traffic at all the site self-heals without it.
+Protect it with `CRON_SECRET` (Step 4).
+
 **Verify:** Table Editor shows `reports`, `outage_events`, `contact_messages`,
-`notices`, etc., all empty.
+`notices`, etc., all empty. Run
+`select jobname, schedule from cron.job;` — both jobs should be listed.
 
 ## 3. Seed the first admin
 
@@ -80,15 +99,36 @@ insert into admin_users (user_id, role) values ('<your-user-uuid>', 'owner');
 2. Framework preset: **SvelteKit** (auto-detected).
 3. Add **Environment Variables** (from Steps 1 & below):
 
+   **Required — the app won't work correctly without these:**
+
    | Variable | Value |
    |---|---|
    | `PUBLIC_SUPABASE_URL` | from Step 1 |
-   | `PUBLIC_SUPABASE_ANON_KEY` | from Step 1 |
    | `SUPABASE_SERVICE_ROLE_KEY` | from Step 1 (secret) |
    | `ADMIN_PASSCODE` | **a strong passcode you choose** (required — see note) |
    | `ADMIN_COOKIE_SECRET` | a long random string |
-   | `PUBLIC_SENTRY_DSN` | *(optional, Step 7)* |
-   | `WHATSAPP_*` | *(later, Step 6)* |
+
+   **Recommended:**
+
+   | Variable | Value |
+   |---|---|
+   | `MAPBOX_TOKEN` | Mapbox token for address autocomplete. Without it the address search returns nothing and reporters fall back to typing a free-text area. Use a token issued for LightWatch alone, and **do not add a URL restriction** — those are Referer-based and the lookup runs server-side, so a restricted token fails every request. |
+   | `CRON_SECRET` | Any long random string. Vercel sends it as `Authorization: Bearer …` on the daily cron (`vercel.json` → `/api/clustering/run`). Until it's set that endpoint is open to anyone. |
+
+   **Optional:**
+
+   | Variable | Value |
+   |---|---|
+   | `GEOCODING_PROVIDER` | `mapbox` (default when `MAPBOX_TOKEN` is set), `google`, or `nominatim`. |
+   | `GOOGLE_PLACES_API_KEY` | Only if you set `GEOCODING_PROVIDER=google`. |
+   | `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web-push area alerts. Inert until all are set — the subscribe endpoint refuses and the notification bell hides itself, so leaving them unset is safe. Generate a pair with `npx web-push generate-vapid-keys`. |
+   | `PUBLIC_SENTRY_DSN` | *(Step 7)* |
+   | `WHATSAPP_*` | *(Step 6)* |
+
+   > `PUBLIC_SUPABASE_ANON_KEY` is **not** needed. The server talks to Postgres
+   > with the service-role key only; no anon client is ever constructed. Earlier
+   > versions of this runbook listed it — setting it is harmless, but don't go
+   > hunting for it.
 
 4. Deploy. You'll get a `…vercel.app` URL.
 
@@ -121,6 +161,13 @@ The webhook at `/api/whatsapp/webhook` is already built and waiting.
    - `WHATSAPP_VERIFY_TOKEN` — a token you invent
    - `WHATSAPP_TOKEN` — the permanent access token
    - `WHATSAPP_PHONE_NUMBER_ID` — from the WhatsApp product page
+   - `WHATSAPP_APP_SECRET` — **required.** Meta → App Settings → Basic → App
+     Secret. The webhook verifies every inbound POST's `X-Hub-Signature-256`
+     against it and **fails closed**: with no app secret configured, no message
+     is accepted at all. This is deliberate — the callback URL is public, and
+     without signature checking anyone who finds it could forge reports, mint
+     fake "verified" clusters, and unsubscribe real followers. If WhatsApp
+     messages verify but never arrive, this is the first thing to check.
 3. In Meta's webhook config, set the callback URL to
    `https://<your-domain>/api/whatsapp/webhook`, use your verify token, and
    subscribe to **messages**.
@@ -147,14 +194,43 @@ An empty map reads as "dead" to first-time visitors. Best options, in order:
 
 ## 9. Final pre-flight checklist
 
-- [ ] All 9 migrations applied; both cron jobs scheduled
+- [ ] All **13** migrations applied; both cron jobs scheduled
 - [ ] `ADMIN_PASSCODE` set to a strong value; `/admin` login works; default is rejected
+- [ ] `CRON_SECRET` set (otherwise `/api/clustering/run` is open to anyone)
+- [ ] `MAPBOX_TOKEN` set, LightWatch-only, and **not** URL-restricted; address
+      autocomplete returns Bahamian streets on the live site
 - [ ] No "demo data" warning strip or badge on production
 - [ ] Test report submits, clusters, and can be moderated
+- [ ] Submitting the *same* area twice from one browser shows "You're already
+      counted" rather than a second report — proves the dedupe path is live
 - [ ] Domain resolves over HTTPS
 - [ ] Privacy, About, FAQ, Contact pages all load
-- [ ] (If ready) WhatsApp round-trip works
+- [ ] Supabase → Advisors reviewed (see note below)
+- [ ] (If ready) WhatsApp round-trip works, with `WHATSAPP_APP_SECRET` set
 - [ ] (Optional) Sentry receiving events; Vercel Analytics showing traffic
+
+### Supabase advisor findings you can safely ignore
+
+The linter reports these against a correctly configured project. Verified on
+the production database — none is a real exposure:
+
+- **"Security Definer View"** on `public_reports` / `public_evidence` (ERROR) —
+  intentional. Both views filter `is_hidden = false`, and `public_reports`
+  exposes no description, session id, or photo, and rounds coordinates. They
+  *are* the public read surface.
+- **"RLS Enabled No Policy"** on `contact_messages`, `area_followers`,
+  `area_alerts`, `push_subscriptions`, `whatsapp_sessions` (INFO) — this is
+  deny-all, which is what you want. The app reaches them via the service-role
+  key, which bypasses RLS. Adding policies here would *weaken* it.
+- **"Public Can Execute SECURITY DEFINER Function"** on `enqueue_area_alerts`
+  and `rls_auto_enable` (WARN) — both are trigger functions; Postgres refuses
+  to call them directly, so PostgREST can't either. `is_admin()` only reports
+  on its own caller.
+- **"Extension in Public"** for `pg_net` (WARN) — cosmetic.
+
+What *would* matter and is worth re-checking after any schema change: `reports`
+must keep RLS on with admin-only read, so anon can never pull raw rows with
+descriptions and session ids.
 
 ---
 
