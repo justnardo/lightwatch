@@ -11,9 +11,15 @@ export const CLUSTER_WINDOW_HOURS = 3;
  */
 export const RESTORED_PREFIX = '[Power restored]';
 export const VERIFY_THRESHOLD = 3;
-export const REPORT_TTL_HOURS = 12;
+/**
+ * How long a lone report stays on the map. BPL restorations usually land
+ * within 1–3 hours, so a pin that outlives the outage by half a day reads as
+ * stale data — 6h covers a long outage without advertising a finished one.
+ * Keep in sync with expire_stale_reports() (supabase/migrations).
+ */
+export const REPORT_TTL_HOURS = 6;
 /** Resolved/restored markers stay on the map this long, then disappear. */
-export const RESOLVED_VISIBLE_HOURS = 6;
+export const RESOLVED_VISIBLE_HOURS = 3;
 
 /** Rate limiting */
 export const MAX_REPORTS_PER_HOUR = 5;
