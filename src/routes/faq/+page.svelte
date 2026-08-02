@@ -20,7 +20,7 @@
 		},
 		{
 			q: 'How long do reports stay on the map?',
-			a: 'Active reports stay while the issue is live and expire after about 12 hours unless the area is re-confirmed. Once something is marked resolved or restored, the marker stays visible for about 6 more hours (so neighbours can see the power is back), then it leaves the map and joins the historical record.'
+			a: 'Active reports stay while the issue is live and expire after about 6 hours unless the area is re-confirmed. Once something is marked resolved or restored, the marker stays visible for about 3 more hours (so neighbours can see the power is back), then it leaves the map and joins the historical record.'
 		},
 		{
 			q: 'Is my exact location shown publicly?',

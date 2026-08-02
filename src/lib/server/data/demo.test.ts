@@ -139,7 +139,7 @@ describe('DemoProvider', () => {
 			// then run maintenance. Test-only reach-in via the shared reference.
 			const events = await provider.listOutageEvents();
 			const event = events.find((e) => e.area === 'Winton')!;
-			event.lastReportedAt = new Date(Date.now() - 7 * 3600_000).toISOString();
+			event.lastReportedAt = new Date(Date.now() - 4 * 3600_000).toISOString();
 			await provider.runMaintenance();
 
 			const quietAlerts = await provider.takePendingAlerts(10);

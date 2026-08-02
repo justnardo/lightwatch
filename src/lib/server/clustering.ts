@@ -17,10 +17,12 @@ import {
 import type { OutageEvent, Report } from '$lib/types';
 
 const WINDOW_MS = CLUSTER_WINDOW_HOURS * 3600_000;
-/** An event quiet for 2× the cluster window is probably restored… */
-const QUIET_MS = 2 * WINDOW_MS;
-/** …and quiet for 4× the window is expired. */
-const EXPIRE_MS = 4 * WINDOW_MS;
+/** An event quiet for a full cluster window (3h) is probably restored… */
+const QUIET_MS = WINDOW_MS;
+/** …and quiet for 2× the window (6h) is expired. Most BPL restorations land
+ * within 1–3 hours, so longer thresholds left finished outages on the map
+ * for half a day. */
+const EXPIRE_MS = 2 * WINDOW_MS;
 /** Damage corroboration: outage activity within 12h of the damage report. */
 const CORROBORATION_MS = 12 * 3600_000;
 /** Resolved markers linger this long, then leave the map. */
@@ -142,10 +144,10 @@ export function corroborateDamage(
 
 /**
  * Expiry pass (mirrors expire_stale_reports): reports past their TTL become
- * 'expired'; open events quiet for 2× the window become 'possibly_restored',
- * and quiet for 4× the window become 'expired'. Resolved reports and events
- * stay visible for RESOLVED_VISIBLE_HOURS after resolution, then expire off
- * the map.
+ * 'expired'; open events quiet for a full cluster window become
+ * 'possibly_restored', and quiet for 2× the window become 'expired'.
+ * Resolved reports and events stay visible for RESOLVED_VISIBLE_HOURS after
+ * resolution, then expire off the map.
  */
 export function expireStale(reports: Report[], events: OutageEvent[], now: Date): void {
 	const nowMs = now.getTime();

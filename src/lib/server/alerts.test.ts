@@ -140,7 +140,7 @@ describe('drainAlerts', () => {
 
 		const events = await provider.listOutageEvents();
 		events.find((e) => e.id === eventId)!.lastReportedAt = new Date(
-			Date.now() - 7 * 3600_000
+			Date.now() - 4 * 3600_000
 		).toISOString();
 		await provider.runMaintenance();
 
@@ -167,7 +167,7 @@ describe('drainAlerts', () => {
 
 		const events = await provider.listOutageEvents();
 		events.find((e) => e.id === eventId)!.lastReportedAt = new Date(
-			Date.now() - 7 * 3600_000
+			Date.now() - 4 * 3600_000
 		).toISOString();
 		await provider.runMaintenance();
 		await drainAlerts(provider, async () => {});

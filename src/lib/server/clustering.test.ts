@@ -188,7 +188,8 @@ describe('expireStale', () => {
 	it('expires reports past their TTL and quiet events', () => {
 		const oldReport = makeReport({ expiresAt: hoursAgo(1) });
 		const freshReport = makeReport({ expiresAt: hoursAgo(-5) });
-		const quietEvent = makeEvent({ status: 'active', lastReportedAt: hoursAgo(7) });
+		// Quiet past one cluster window (3h) but short of two (6h) → demoted, not gone.
+		const quietEvent = makeEvent({ status: 'active', lastReportedAt: hoursAgo(4) });
 		const busyEvent = makeEvent({ status: 'active', lastReportedAt: hoursAgo(1) });
 
 		expireStale([oldReport, freshReport], [quietEvent, busyEvent], NOW);
@@ -199,10 +200,10 @@ describe('expireStale', () => {
 		expect(busyEvent.status).toBe('active');
 	});
 
-	it('removes resolved markers 6h after resolution, keeps fresher ones', () => {
-		const oldResolved = makeReport({ status: 'resolved', updatedAt: hoursAgo(7) });
+	it('removes resolved markers 3h after resolution, keeps fresher ones', () => {
+		const oldResolved = makeReport({ status: 'resolved', updatedAt: hoursAgo(4) });
 		const freshResolved = makeReport({ status: 'resolved', updatedAt: hoursAgo(2) });
-		const oldResolvedEvent = makeEvent({ status: 'resolved', resolvedAt: hoursAgo(7) });
+		const oldResolvedEvent = makeEvent({ status: 'resolved', resolvedAt: hoursAgo(4) });
 		const freshResolvedEvent = makeEvent({ status: 'resolved', resolvedAt: hoursAgo(2) });
 
 		expireStale([oldResolved, freshResolved], [oldResolvedEvent, freshResolvedEvent], NOW);
@@ -216,7 +217,7 @@ describe('expireStale', () => {
 	it('a live moderator hold suspends expiry, and a lapsed one does not', () => {
 		const held = makeEvent({
 			status: 'active',
-			lastReportedAt: hoursAgo(20), // long past the 12h expire threshold
+			lastReportedAt: hoursAgo(20), // long past the 6h expire threshold
 			heldUntil: hoursAgo(-6) // 6h in the future
 		});
 		const lapsedHold = makeEvent({
