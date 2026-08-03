@@ -1,5 +1,6 @@
-import { areasForIsland, ISLANDS, knownArea } from '$lib/constants';
+import { areasForIsland, ISLANDS, islandsWithArea, knownArea } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
+import { slugify } from '$lib/slug';
 import type { EventStatus } from '$lib/types';
 import type { PageServerLoad } from './$types';
 
@@ -34,34 +35,43 @@ export const load: PageServerLoad = async () => {
 	};
 
 	const byIsland = new Map<string, Map<string, AreaLink>>();
+	// Rows are keyed by area slug, so free-text case/punctuation variants
+	// collapse into the one row their shared area page serves.
 	const entry = (island: string, area: string): AreaLink => {
 		let areas = byIsland.get(island);
 		if (!areas) byIsland.set(island, (areas = new Map()));
-		let link = areas.get(area);
+		const key = slugify(area);
+		let link = areas.get(key);
 		if (!link) {
 			areas.set(
-				area,
+				key,
 				(link = { area, status: null, totalReports: 0, reporters: 0, lastReportedAt: null })
 			);
 		}
 		return link;
 	};
 
+	// Same acceptance rule as the area page loader: curated pairs always
+	// list, and a free-text area with real data behind it lists too — its
+	// page resolves. Only a name curated for a DIFFERENT island is dropped
+	// (legacy rows filed under the wrong island link to a 404).
+	const listable = (island: string, area: string) =>
+		knownArea(island, area) !== null || islandsWithArea(area).length === 0;
+	const displayName = (island: string, area: string) => knownArea(island, area) ?? area;
+
 	// Every curated area on every island gets a row, so Family Island
 	// communities are listed and linkable before their first report.
 	for (const isl of ISLANDS) {
 		for (const area of areasForIsland(isl)) entry(isl, area);
 	}
-	// Rows filed before areas were validated can name a place that isn't on
-	// that island; they'd link to a 404. Only curated pairs get a row.
 	for (const s of stats) {
-		if (!knownArea(s.island, s.area)) continue;
-		entry(s.island, s.area).totalReports = s.totalReports;
+		if (!listable(s.island, s.area)) continue;
+		entry(s.island, displayName(s.island, s.area)).totalReports += s.totalReports;
 	}
 	for (const e of events) {
 		if (e.status === 'expired') continue;
-		if (!knownArea(e.island, e.area)) continue;
-		const link = entry(e.island, e.area);
+		if (!listable(e.island, e.area)) continue;
+		const link = entry(e.island, displayName(e.island, e.area));
 		if (link.status === null || statusRank[e.status] < statusRank[link.status]) {
 			link.status = e.status;
 			link.reporters = e.uniqueReporterCount;

@@ -150,6 +150,19 @@ describe('recomputeEvent', () => {
 		expect(updated.centerLongitude).toBeCloseTo(-77.31, 5);
 	});
 
+	it('keeps a quiet possibly_restored event demoted, revives it on fresh evidence', () => {
+		// The expiry pass demotes at one quiet cluster window; a recompute pass
+		// running right after (as the production cron does every minute) must
+		// not flip the cluster back to a live status while it stays quiet.
+		const demoted = makeEvent({ status: 'possibly_restored', lastReportedAt: hoursAgo(4) });
+		const quietMembers = [makeReport({ createdAt: hoursAgo(4) })];
+		expect(recomputeEvent(demoted, quietMembers, NOW).status).toBe('possibly_restored');
+
+		// A fresh member report is real evidence — back to a live status.
+		const revived = recomputeEvent(demoted, [...quietMembers, makeReport()], NOW);
+		expect(revived.status).toBe('monitoring');
+	});
+
 	it('excludes hidden reports and never demotes resolved events', () => {
 		const resolved = makeEvent({ status: 'resolved' });
 		const updated = recomputeEvent(resolved, [
