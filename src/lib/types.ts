@@ -34,6 +34,16 @@ export interface Report {
 	area: string;
 	latitude: number | null;
 	longitude: number | null;
+	/**
+	 * How the coordinates were obtained. 'device': the reporter's client sent
+	 * them (GPS or a geocoded address) — real evidence of where the problem
+	 * is. 'area': no usable fix, so the server anchored the report to its
+	 * area/island centroid — a display guess, never position evidence.
+	 * 'anchor': no usable fix, but the report joined an existing cluster and
+	 * was anchored to that cluster's centre. Only 'device' rows may move a
+	 * cluster's centre.
+	 */
+	locationSource: 'device' | 'area' | 'anchor';
 	description: string | null;
 	status: ReportStatus;
 	photoUrls: string[];

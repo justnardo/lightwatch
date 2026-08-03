@@ -86,7 +86,11 @@ export function recomputeEvent(
 	for (const r of visible) {
 		reporters.add(r.sessionId);
 		typeCounts.set(r.issueType, (typeCounts.get(r.issueType) ?? 0) + 1);
-		if (r.latitude !== null && r.longitude !== null) {
+		// Only device-located reports position the cluster. Fallback and
+		// anchored coordinates are display guesses (island/area centroid, the
+		// cluster's own centre) — averaging them in would drag the cluster
+		// toward places nobody actually reported from.
+		if (r.latitude !== null && r.longitude !== null && r.locationSource === 'device') {
 			latSum += r.latitude;
 			lngSum += r.longitude;
 			coordCount += 1;

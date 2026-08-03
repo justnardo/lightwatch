@@ -274,6 +274,15 @@ export class DemoProvider implements DataProvider {
 		}
 
 		let event = assignToEvent(report, this.events, now);
+		// A no-GPS report joining an existing cluster is someone saying "same
+		// outage as this one" — pin it to the cluster it confirms, not to the
+		// island-centroid guess (which for a free-text area can sit kilometres
+		// from the outage; the Mermaid Blvd confirm landed mid-Nassau).
+		if (event && report.locationSource !== 'device' && event.centerLatitude !== null) {
+			report.latitude = event.centerLatitude;
+			report.longitude = event.centerLongitude;
+			report.locationSource = 'anchor';
+		}
 		// A restoration signal attaches to an open cluster (so it's visible in
 		// context) but never starts one — "power came back" with no known
 		// outage is not an outage.
@@ -465,10 +474,13 @@ export class DemoProvider implements DataProvider {
 			}
 		}
 		// No device GPS? Anchor the report to its area/island so Family Island
-		// reports still show up on the map.
+		// reports still show up on the map. ingest() re-anchors to the cluster
+		// centre if this report joins an existing event.
 		let latitude = input.latitude ?? null;
 		let longitude = input.longitude ?? null;
+		let locationSource: Report['locationSource'] = 'device';
 		if (latitude === null || longitude === null) {
+			locationSource = 'area';
 			const fallback = fallbackCoords(input.island, input.area);
 			if (fallback) [latitude, longitude] = fallback;
 		}
@@ -483,6 +495,7 @@ export class DemoProvider implements DataProvider {
 			area: input.area,
 			latitude,
 			longitude,
+			locationSource,
 			description: input.description ?? null,
 			// Restoration signals are visible on the map (green dot) but are
 			// stored resolved so they never count as outage evidence.
