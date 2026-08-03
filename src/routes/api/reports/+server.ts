@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { CLUSTER_WINDOW_HOURS, familyOf, MAX_REPORTS_PER_HOUR } from '$lib/constants';
 import { drainAlerts } from '$lib/server/alerts';
 import { getProvider } from '$lib/server/data/provider';
+import { readOr, tryRun } from '$lib/server/resilient';
 import { getSessionId } from '$lib/server/session';
 import { validateReportInput } from '$lib/server/validate';
 import { sendWhatsAppText } from '$lib/server/whatsapp/send';
@@ -19,15 +20,29 @@ async function deliverAlerts(provider: Awaited<ReturnType<typeof getProvider>>):
 /** Public map/dashboard data: rounded reports + clusters + area rollups. */
 export const GET: RequestHandler = async ({ setHeaders }) => {
 	const provider = await getProvider();
-	await provider.runMaintenance();
+	// Best-effort — never let maintenance failing cost the poll its data.
+	await tryRun('runMaintenance', () => provider.runMaintenance());
 	// The maintenance pass can quiet/expire clusters — notify followers.
 	await deliverAlerts(provider);
 	const [reports, events, areaStats, notices] = await Promise.all([
-		provider.listPublicReports(),
-		provider.listOutageEvents(),
-		provider.getAreaStats(),
-		provider.listActiveNotices()
+		readOr('listPublicReports', [], () => provider.listPublicReports()),
+		readOr('listOutageEvents', [], () => provider.listOutageEvents()),
+		readOr('getAreaStats', [], () => provider.getAreaStats()),
+		readOr('listActiveNotices', [], () => provider.listActiveNotices())
 	]);
+
+	// A degraded read means empty arrays, which on a map reads as "no outages".
+	// Never serve that as if it were real: fail the request so the polling
+	// client keeps the last good data on screen and flags it as not live, and
+	// never let a CDN cache the failure.
+	if (!reports.ok || !events.ok) {
+		setHeaders({ 'cache-control': 'no-store' });
+		return json(
+			{ ok: false, live: false, error: 'Live outage data is temporarily unavailable.' },
+			{ status: 503 }
+		);
+	}
+
 	// This payload is identical for every visitor (public, rounded, no PII), so
 	// let the CDN/edge cache it. During a mass event — thousands of viewers each
 	// polling every 30s — this collapses the load into ~one origin query per
@@ -38,7 +53,15 @@ export const GET: RequestHandler = async ({ setHeaders }) => {
 	setHeaders({
 		'cache-control': 'public, s-maxage=20, stale-while-revalidate=40'
 	});
-	return json({ ok: true, mode: provider.mode, reports, events, areaStats, notices });
+	return json({
+		ok: true,
+		live: true,
+		mode: provider.mode,
+		reports: reports.value,
+		events: events.value,
+		areaStats: areaStats.value,
+		notices: notices.value
+	});
 };
 
 // Secondary rate limit keyed on client IP: the session cookie can be cleared
