@@ -32,9 +32,20 @@
 		reports.filter((r) => Date.now() - new Date(r.createdAt).getTime() < 24 * 3600_000).length
 	);
 	const areasAffected = $derived(new Set(activeEvents.map((e) => `${e.island}|${e.area}`)).size);
+	// Whether what's on screen is real, current data. False once a read fails
+	// server-side or a poll can't reach us. An outage tracker must never let a
+	// failed read look like good news, so every "nothing here" state below is
+	// gated on this.
+	// svelte-ignore state_referenced_locally
+	let live = $state<boolean>(data.live !== false);
 	// Fresh launch / all-quiet: nothing on the map yet. Show an inviting state so
-	// an empty map reads as "all clear", not "broken".
-	const isEmpty = $derived(reports.length === 0 && events.length === 0);
+	// an empty map reads as "all clear", not "broken" — but only when we know
+	// the map is actually empty rather than unreachable.
+	const isEmpty = $derived(live && reports.length === 0 && events.length === 0);
+	/** Nothing to show AND we couldn't reach the data — our failure, not all-clear. */
+	const isUnavailable = $derived(!live && reports.length === 0 && events.length === 0);
+	/** We have data from before; it just stopped refreshing. */
+	const isStale = $derived(!live && (reports.length > 0 || events.length > 0));
 
 	// Freshness signal: when the data last arrived, against a slow-ticking clock.
 	let lastUpdated = $state(Date.now());
@@ -47,16 +58,22 @@
 	async function refresh() {
 		try {
 			const res = await fetch('/api/reports');
-			if (!res.ok) return;
-			const body = await res.json();
-			if (body.ok) {
-				reports = body.reports;
-				events = body.events;
-				notices = body.notices ?? [];
-				lastUpdated = Date.now();
+			const body = res.ok ? await res.json().catch(() => null) : null;
+			if (!body?.ok) {
+				// Degraded (503) or unparseable. Keep the last good data on screen
+				// and mark it stale — replacing it with nothing would claim the
+				// outages had ended.
+				live = false;
+				return;
 			}
+			reports = body.reports;
+			events = body.events;
+			notices = body.notices ?? [];
+			live = true;
+			lastUpdated = Date.now();
 		} catch {
 			// offline — keep showing the last data we had
+			live = false;
 		}
 	}
 
@@ -159,6 +176,39 @@
 					</a>
 				</div>
 			</div>
+		{:else if isUnavailable}
+			<!-- Data unreachable and nothing cached: say so plainly. An empty map
+			     here is our failure, not a statement that the power is on. -->
+			<div class="pointer-events-none absolute inset-0 z-[900] flex items-center justify-center p-4">
+				<div class="pointer-events-auto max-w-xs rounded-2xl bg-white/95 p-5 text-center shadow-xl ring-1 ring-amber-200 backdrop-blur">
+					<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-2xl">
+						⚠️
+					</div>
+					<h2 class="mt-2.5 text-base font-extrabold text-navy-800">Live data unavailable</h2>
+					<p class="mt-1 text-xs leading-relaxed text-slate-500">
+						We can't reach the outage database right now, so the map is empty —
+						<b class="text-navy-700">this does not mean there are no outages</b>. We're retrying
+						every 30 seconds.
+					</p>
+					<a
+						href="/report"
+						class="mt-3 inline-block rounded-xl bg-gold-400 px-4 py-2 text-sm font-extrabold text-navy-900 hover:bg-gold-300"
+					>
+						<span class="lw-bolt" aria-hidden="true">⚡</span> Report an issue
+					</a>
+				</div>
+			</div>
+		{/if}
+
+		{#if isStale}
+			<!-- We have data, it just stopped refreshing. Keep it on screen. -->
+			<div class="absolute inset-x-3 top-3 z-[900] rounded-xl bg-amber-50/95 px-3 py-2 text-center shadow-lg ring-1 ring-amber-200 backdrop-blur">
+				<p class="text-[11px] font-bold text-amber-900">
+					⚠️ Not updating — showing the last data we received{lastUpdated
+						? ` (${updatedAgo})`
+						: ''}.
+				</p>
+			</div>
 		{/if}
 
 		<!-- Floating report button (mobile only) — the map stays clean -->
@@ -184,16 +234,24 @@
 				Community-reported outages across The Bahamas — updates every 30 seconds.
 			</p>
 			<div class="mt-3 grid grid-cols-3 gap-2 text-center">
+				<!-- Counts read as facts, so show "—" rather than a confident 0 when
+				     we have no data to count. -->
 				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
-					<div class="text-xl font-black text-gold-300 tabular-nums">{verifiedCount}</div>
+					<div class="text-xl font-black text-gold-300 tabular-nums">
+						{isUnavailable ? '—' : verifiedCount}
+					</div>
 					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Verified</div>
 				</div>
 				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
-					<div class="text-xl font-black text-white tabular-nums">{last24h}</div>
+					<div class="text-xl font-black text-white tabular-nums">
+						{isUnavailable ? '—' : last24h}
+					</div>
 					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Reports 24h</div>
 				</div>
 				<div class="rounded-xl bg-white/10 px-2 py-2 ring-1 ring-white/10">
-					<div class="text-xl font-black text-sky-300 tabular-nums">{areasAffected}</div>
+					<div class="text-xl font-black text-sky-300 tabular-nums">
+						{isUnavailable ? '—' : areasAffected}
+					</div>
 					<div class="text-[9px] font-bold tracking-wider text-navy-200 uppercase">Areas</div>
 				</div>
 			</div>
@@ -220,17 +278,30 @@
 				</h2>
 				<span class="flex items-center gap-1.5 text-[10px] font-bold">
 					<span class="font-semibold text-slate-400">Updated {updatedAgo}</span>
-					<span class="flex items-center gap-1 text-emerald-600">
-						<span class="relative flex h-1.5 w-1.5">
-							<span class="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-							<span class="relative h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+					{#if live}
+						<span class="flex items-center gap-1 text-emerald-600">
+							<span class="relative flex h-1.5 w-1.5">
+								<span class="absolute h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+								<span class="relative h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+							</span>
+							LIVE
 						</span>
-						LIVE
-					</span>
+					{:else}
+						<!-- Never claim LIVE while the data is stale or unreachable. -->
+						<span class="flex items-center gap-1 text-amber-600">
+							<span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+							OFFLINE
+						</span>
+					{/if}
 				</span>
 			</div>
 
-			{#if activeEvents.length === 0}
+			{#if activeEvents.length === 0 && !live}
+				<p class="px-4 py-8 text-center text-sm text-amber-700">
+					⚠️ Can't load current outages. This is a problem on our side — it doesn't mean the
+					power is on.
+				</p>
+			{:else if activeEvents.length === 0}
 				<p class="px-4 py-8 text-center text-sm text-slate-400">
 					No active outage clusters right now. 🎉
 				</p>
