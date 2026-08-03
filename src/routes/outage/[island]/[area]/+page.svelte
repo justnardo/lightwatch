@@ -175,6 +175,25 @@
 				{/if}
 			{/if}
 		</div>
+	{:else if !data.live}
+		<!-- Data unreachable: never show the green all-clear card on a guess. -->
+		<div class="mt-4 rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-amber-200">
+			<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-2xl">
+				⚠️
+			</div>
+			<h2 class="mt-2 text-base font-extrabold text-navy-800">Live status unavailable</h2>
+			<p class="mt-1 text-sm leading-relaxed text-slate-500">
+				We can't load the current outage data for {data.area} right now —
+				<b class="text-navy-700">this does not mean the power is on</b>. Try again in a minute, or
+				report what you're seeing.
+			</p>
+			<a
+				href={reportHref}
+				class="mt-3 inline-block rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-extrabold text-navy-900 hover:bg-gold-300"
+			>
+				⚡ Report an issue in {data.area}
+			</a>
+		</div>
 	{:else}
 		<div class="mt-4 rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-100">
 			<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-2xl">

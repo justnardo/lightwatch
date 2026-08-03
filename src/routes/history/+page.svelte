@@ -103,6 +103,13 @@
 				What the community reported over time — reports leave the live map when they expire, but
 				never leave the record.
 			</p>
+			{#if data.live === false}
+				<!-- Degraded load: zeroed charts must not read as a quiet month. -->
+				<p class="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 ring-1 ring-amber-200">
+					⚠️ We can't reach the outage database right now, so the history below is empty — not a
+					record of zero outages. Try again in a minute.
+				</p>
+			{/if}
 		</div>
 		<div class="flex items-center gap-2">
 			<DemoBadge mode={data.mode} />

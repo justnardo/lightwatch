@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { areasForIsland, islandsWithArea } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
+import { readOr } from '$lib/server/resilient';
 import { islandFromSlug, slugify } from '$lib/slug';
 import type { PageServerLoad } from './$types';
 
@@ -14,11 +15,15 @@ export const load: PageServerLoad = async ({ params }) => {
 	if (!island) error(404, 'Unknown island');
 
 	const provider = await getProvider();
-	const [events, reports, stats] = await Promise.all([
-		provider.listOutageEvents(),
-		provider.listPublicReports(),
-		provider.getAreaStats()
+	const [eventsRead, reportsRead, statsRead] = await Promise.all([
+		readOr('listOutageEvents', [], () => provider.listOutageEvents()),
+		readOr('listPublicReports', [], () => provider.listPublicReports()),
+		readOr('getAreaStats', [], () => provider.getAreaStats())
 	]);
+	const events = eventsRead.value;
+	const reports = reportsRead.value;
+	const stats = statsRead.value;
+	const live = eventsRead.ok && reportsRead.ok;
 
 	// Everything filed for this island whose area collapses to the requested
 	// slug. Free-text area names can vary in case/punctuation between rows, so
@@ -40,6 +45,10 @@ export const load: PageServerLoad = async ({ params }) => {
 		[...inArea(events), ...inArea(reports), ...inArea(stats)]
 			.map((row) => row.area)
 			.find((name) => islandsWithArea(name).length === 0);
+	// A free-text area resolves from filed data, so with the database down we
+	// can't tell a real area from a junk slug — say "temporarily unavailable",
+	// not 404, which search engines would treat as the page being gone.
+	if (!area && !live) error(503, 'Live outage data is temporarily unavailable');
 	if (!area) error(404, 'Unknown area for this island');
 
 	// Lifecycle order — the most urgent event becomes the page's status card.
@@ -58,6 +67,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		events: areaEvents,
 		reports: areaReports,
 		stat: inArea(stats)[0] ?? null,
+		live,
 		mode: provider.mode
 	};
 };

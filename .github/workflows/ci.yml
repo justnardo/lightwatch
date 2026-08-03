@@ -1,0 +1,22 @@
+# Test gate for every PR and push to main. Vercel already builds each
+# deployment, so this covers what Vercel doesn't: the type check and the
+# test suite. "Green" on a PR now means the tests actually ran.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test

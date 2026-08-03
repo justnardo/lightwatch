@@ -1,5 +1,6 @@
 import { areasForIsland, ISLANDS, islandsWithArea, knownArea } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
+import { readOr } from '$lib/server/resilient';
 import { slugify } from '$lib/slug';
 import type { EventStatus } from '$lib/types';
 import type { PageServerLoad } from './$types';
@@ -21,10 +22,15 @@ export interface AreaLink {
  */
 export const load: PageServerLoad = async () => {
 	const provider = await getProvider();
-	const [events, stats] = await Promise.all([
-		provider.listOutageEvents(),
-		provider.getAreaStats()
+	// Degradable: the curated directory renders from constants alone, so an
+	// unreachable database costs the live badges, not the page — flagged via
+	// `live` so "All quiet" can't be claimed on missing data.
+	const [eventsRead, statsRead] = await Promise.all([
+		readOr('listOutageEvents', [], () => provider.listOutageEvents()),
+		readOr('getAreaStats', [], () => provider.getAreaStats())
 	]);
+	const events = eventsRead.value;
+	const stats = statsRead.value;
 
 	const statusRank: Record<EventStatus, number> = {
 		active: 0,
@@ -92,5 +98,5 @@ export const load: PageServerLoad = async () => {
 		})
 	}));
 
-	return { islands, mode: provider.mode };
+	return { islands, live: eventsRead.ok, mode: provider.mode };
 };
