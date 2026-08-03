@@ -57,9 +57,16 @@ export function assignToEvent(
 /**
  * Recompute an event's rollups from its non-hidden member reports and
  * promote to 'active' (verified) once enough DISTINCT reporters contribute.
- * Resolved/expired states are never demoted.
+ * Resolved/expired states are never demoted, and a quiet 'possibly_restored'
+ * event stays demoted — only member evidence fresher than the demotion
+ * threshold revives it. Without that, a recompute pass right after the
+ * expiry pass would flip a demoted cluster straight back to a live status.
  */
-export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEvent {
+export function recomputeEvent(
+	event: OutageEvent,
+	members: Report[],
+	now: Date = new Date()
+): OutageEvent {
 	// Rollups count outage EVIDENCE only: hidden reports, corroborated
 	// appliance-damage reports (linked for claims, not testimony), and
 	// restoration signals (status 'resolved') must not verify, extend, or
@@ -98,6 +105,9 @@ export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEve
 	}
 
 	const terminal = event.status === 'resolved' || event.status === 'expired';
+	const stillQuiet =
+		event.status === 'possibly_restored' &&
+		(last === null || now.getTime() - new Date(last).getTime() >= QUIET_MS);
 	return {
 		...event,
 		reportCount: visible.length,
@@ -110,11 +120,12 @@ export function recomputeEvent(event: OutageEvent, members: Report[]): OutageEve
 		// centre would publish the ~1 m position the report itself withholds.
 		centerLatitude: coordCount > 0 ? roundCoord(latSum / coordCount) : event.centerLatitude,
 		centerLongitude: coordCount > 0 ? roundCoord(lngSum / coordCount) : event.centerLongitude,
-		status: terminal
-			? event.status
-			: reporters.size >= VERIFY_THRESHOLD
-				? 'active'
-				: 'monitoring'
+		status:
+			terminal || stillQuiet
+				? event.status
+				: reporters.size >= VERIFY_THRESHOLD
+					? 'active'
+					: 'monitoring'
 	};
 }
 
