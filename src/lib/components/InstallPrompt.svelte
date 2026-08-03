@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { isIos, isStandalone } from '$lib/pushClient';
+	import { readItem, writeItem } from '$lib/safeStorage';
 
 	// Mobile/tablet install banner. Two paths:
 	//   Android/Chromium — `beforeinstallprompt` is stashed and our Install
@@ -22,13 +23,18 @@
 	let showIos = $state(false);
 	let visible = $state(false);
 
+	// This component lives in the root layout, so its storage access runs on
+	// every page — an uncaught SecurityError here (Safari with site data
+	// blocked) breaks hydration site-wide. Storage goes through safeStorage.
 	function snoozed(): boolean {
-		const until = Number(localStorage.getItem(SNOOZE_KEY) ?? 0);
+		const until = Number(readItem(SNOOZE_KEY) ?? 0);
 		return Date.now() < until;
 	}
 
 	function dismiss(): void {
-		localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DAYS * 86_400_000));
+		// If the snooze can't be stored the banner may return next visit —
+		// mildly annoying, unlike the alternative of a dead page.
+		writeItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DAYS * 86_400_000));
 		visible = false;
 	}
 
