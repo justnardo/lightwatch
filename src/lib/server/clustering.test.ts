@@ -22,6 +22,7 @@ function makeReport(overrides: Partial<Report> = {}): Report {
 		area: 'Pinewood Gardens',
 		latitude: 25.011,
 		longitude: -77.325,
+		locationSource: 'device',
 		description: null,
 		status: 'reported',
 		photoUrls: [],
@@ -136,6 +137,27 @@ describe('recomputeEvent', () => {
 		const updated = recomputeEvent(event, [makeReport(), makeReport(), makeReport()]);
 		expect(updated.uniqueReporterCount).toBe(3);
 		expect(updated.status).toBe('active');
+	});
+
+	it('never lets fallback or anchored coordinates move the centre', () => {
+		// A no-GPS confirm carries the island/area centroid (or the cluster's
+		// own centre) — a display guess. Averaging it in dragged the Mermaid
+		// Blvd cluster toward mid-Nassau, km from every actual reporter.
+		const event = makeEvent({ centerLatitude: 25.011, centerLongitude: -77.325 });
+		const updated = recomputeEvent(event, [
+			makeReport({ latitude: 25.011, longitude: -77.325 }),
+			makeReport({ latitude: 25.0443, longitude: -77.3504, locationSource: 'area' }),
+			makeReport({ latitude: 25.011, longitude: -77.325, locationSource: 'anchor' })
+		]);
+		expect(updated.centerLatitude).toBe(25.011);
+		expect(updated.centerLongitude).toBe(-77.325);
+
+		// With no device-located members at all, the centre stays put.
+		const guessOnly = recomputeEvent(event, [
+			makeReport({ latitude: 25.0443, longitude: -77.3504, locationSource: 'area' })
+		]);
+		expect(guessOnly.centerLatitude).toBe(25.011);
+		expect(guessOnly.centerLongitude).toBe(-77.325);
 	});
 
 	it('picks the dominant issue type and averages the centroid', () => {

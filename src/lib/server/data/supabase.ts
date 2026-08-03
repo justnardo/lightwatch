@@ -43,6 +43,7 @@ interface ReportRow {
 	area: string;
 	latitude: number | null;
 	longitude: number | null;
+	location_source: string | null;
 	description: string | null;
 	status: string;
 	photo_urls: string[] | null;
@@ -84,6 +85,7 @@ function rowToReport(row: ReportRow): Report {
 		area: row.area,
 		latitude: row.latitude === null ? null : Number(row.latitude),
 		longitude: row.longitude === null ? null : Number(row.longitude),
+		locationSource: (row.location_source ?? 'device') as Report['locationSource'],
 		description: row.description,
 		status: (row.status === 'multiple_reports' ? 'reported' : row.status) as ReportStatus,
 		photoUrls: row.photo_urls ?? [],
@@ -261,9 +263,14 @@ export class SupabaseProvider implements DataProvider {
 		input: NewReportInput
 	): Promise<{ report: PublicReport; event: OutageEvent | null }> {
 		const expiresAt = new Date(Date.now() + REPORT_TTL_HOURS * 3600_000).toISOString();
+		// No device GPS? Anchor to the area/island centroid as a display guess;
+		// link_report_to_cluster() re-anchors to the cluster centre if this
+		// report joins an existing event. Only 'device' rows move a centre.
 		let latitude = input.latitude ?? null;
 		let longitude = input.longitude ?? null;
+		let locationSource: Report['locationSource'] = 'device';
 		if (latitude === null || longitude === null) {
+			locationSource = 'area';
 			const fallback = fallbackCoords(input.island, input.area);
 			if (fallback) [latitude, longitude] = fallback;
 		}
@@ -278,6 +285,7 @@ export class SupabaseProvider implements DataProvider {
 				area: input.area,
 				latitude,
 				longitude,
+				location_source: locationSource,
 				description: input.description ?? null,
 				photo_urls: input.photoUrls ?? [],
 				// Restoration signals are visible on the map (green dot) but are
@@ -300,13 +308,24 @@ export class SupabaseProvider implements DataProvider {
 			}
 			throw new Error(`createReport: ${error.message}`);
 		}
-		const report = rowToReport(data as ReportRow);
+		let report = rowToReport(data as ReportRow);
 
 		// Clustering runs in Postgres — same logic the demo engine mirrors.
 		const { data: eventId, error: rpcError } = await this.db.rpc('link_report_to_cluster', {
 			p_report_id: report.id
 		});
 		if (rpcError) throw new Error(`link_report_to_cluster: ${rpcError.message}`);
+
+		// Linking re-anchors a no-GPS report to the centre of the cluster it
+		// joined; re-read so the response carries the anchored coordinates.
+		if (locationSource !== 'device' && eventId) {
+			const { data: fresh } = await this.db
+				.from('reports')
+				.select('*')
+				.eq('id', report.id)
+				.single();
+			if (fresh) report = rowToReport(fresh as ReportRow);
+		}
 
 		let event: OutageEvent | null = null;
 		if (eventId) {

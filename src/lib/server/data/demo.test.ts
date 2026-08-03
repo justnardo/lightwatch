@@ -80,6 +80,34 @@ describe('DemoProvider', () => {
 		expect(publicReports.find((r) => r.id === report.id)).toBeUndefined();
 	});
 
+	it('anchors a no-GPS confirmation to the cluster it joins, not the island centre', async () => {
+		// One-tap confirms post no coordinates. For a free-text area the old
+		// fallback was the ISLAND centroid + name jitter — mid-Nassau, km away
+		// from the outage being confirmed.
+		const first = await provider.createReport({
+			sessionId: 'orig',
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Mermaid Blvd',
+			latitude: 25.0208,
+			longitude: -77.3667
+		});
+		const confirm = await provider.createReport({
+			sessionId: 'confirmer',
+			source: 'web',
+			issueType: 'power_outage',
+			island: 'New Providence',
+			area: 'Mermaid Blvd'
+		});
+		expect(confirm.event?.id).toBe(first.event?.id);
+		expect(confirm.report.latitude).toBe(first.event?.centerLatitude);
+		expect(confirm.report.longitude).toBe(first.event?.centerLongitude);
+		// ...and the guess never moves the cluster centre.
+		expect(confirm.event?.centerLatitude).toBe(first.event?.centerLatitude);
+		expect(confirm.event?.centerLongitude).toBe(first.event?.centerLongitude);
+	});
+
 	it('counts recent reports per session for rate limiting', async () => {
 		const input = {
 			sessionId: 'counter',
