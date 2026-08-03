@@ -8,6 +8,7 @@
  */
 
 import { env as publicEnv } from '$env/dynamic/public';
+import { readJson, writeJson } from '$lib/safeStorage';
 
 export type PushSupport = 'supported' | 'needs-install' | 'unsupported';
 
@@ -47,11 +48,7 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
 const STORE_KEY = 'lw-push-areas';
 
 function followedAreas(): Record<string, true> {
-	try {
-		return JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
-	} catch {
-		return {};
-	}
+	return readJson<Record<string, true>>(STORE_KEY, {});
 }
 
 function setFollowed(island: string, area: string, on: boolean): void {
@@ -59,7 +56,9 @@ function setFollowed(island: string, area: string, on: boolean): void {
 	const key = `${island}|${area}`;
 	if (on) map[key] = true;
 	else delete map[key];
-	localStorage.setItem(STORE_KEY, JSON.stringify(map));
+	// Blocked storage only costs the local "following" badge; the real
+	// subscription lives server-side against the push endpoint.
+	writeJson(STORE_KEY, map);
 }
 
 export function isFollowedLocally(island: string, area: string): boolean {

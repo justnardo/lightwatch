@@ -5,18 +5,18 @@
  * instead of offering a pointless second confirm.
  */
 
+import { readJson, writeJson } from '$lib/safeStorage';
+
 const KEY = 'lw-confirmed';
 
 export function getConfirmedMap(): Record<string, boolean> {
-	try {
-		return JSON.parse(localStorage.getItem(KEY) ?? '{}');
-	} catch {
-		return {};
-	}
+	return readJson<Record<string, boolean>>(KEY, {});
 }
 
 export function markConfirmed(eventId: string): Record<string, boolean> {
 	const map = { ...getConfirmedMap(), [eventId]: true };
-	localStorage.setItem(KEY, JSON.stringify(map));
+	// Best-effort: when storage is blocked the caller still gets the updated
+	// map for this page view, and the server dedupes by session regardless.
+	writeJson(KEY, map);
 	return map;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
@@ -14,6 +15,14 @@
 		const flush = () => void flushQueuedReports();
 		window.addEventListener('online', flush);
 		return () => window.removeEventListener('online', flush);
+	});
+
+	// Service worker registration (SvelteKit's automatic one is disabled in
+	// vite.config.ts). Offline support is a bonus here, so a browser that
+	// refuses to register one is a shrug, not an error worth reporting.
+	$effect(() => {
+		if (!('serviceWorker' in navigator)) return;
+		navigator.serviceWorker.register(`${base}/service-worker.js`).catch(() => {});
 	});
 
 	const links = [

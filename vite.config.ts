@@ -11,7 +11,14 @@ export default defineConfig({
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) => filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			serviceWorker: {
+				// SvelteKit's built-in registration has no rejection handler, so a
+				// browser that refuses service workers (private mode, some Android
+				// configurations) turned a harmless refusal into an unhandled
+				// rejection. The root layout registers it with a .catch() instead.
+				register: false
+			}
 		})
 	],
 	test: {
