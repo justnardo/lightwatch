@@ -206,6 +206,15 @@
 					</a>
 				{/each}
 			</div>
+		{:else if !data.live}
+			<!-- Data unreachable: an empty directory must not claim "all quiet". -->
+			<div class="mt-4 flex items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
+				<span class="text-lg">⚠️</span>
+				<p class="text-sm font-semibold text-amber-900">
+					Live status unavailable right now — this doesn't mean there are no outages. The area
+					pages below still work.
+				</p>
+			</div>
 		{:else}
 			<div class="mt-4 flex items-center gap-3 rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
 				<span class="text-lg">✅</span>

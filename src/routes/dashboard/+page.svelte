@@ -18,6 +18,12 @@
 	// svelte-ignore state_referenced_locally
 	let areaStats = $state<AreaStat[]>(data.areaStats);
 	let lastUpdated = $state(new Date());
+	// False when the data on screen is a fallback or the poll stopped reaching
+	// us — every "nothing here" state below is gated on this, so a database
+	// blip can't read as a quiet grid.
+	// svelte-ignore state_referenced_locally
+	let live = $state<boolean>(data.live !== false);
+	const unavailable = $derived(!live && reports.length === 0 && events.length === 0);
 
 	// Live updates: refetch every 30 s, same as the map.
 	$effect(() => {
@@ -25,16 +31,20 @@
 		const interval = setInterval(async () => {
 			try {
 				const res = await fetch('/api/reports');
-				if (!res.ok) return;
-				const body = await res.json();
-				if (body.ok) {
-					reports = body.reports;
-					events = body.events;
-					areaStats = body.areaStats;
-					lastUpdated = new Date();
+				const body = res.ok ? await res.json().catch(() => null) : null;
+				if (!body?.ok) {
+					// Degraded (503) or unparseable — keep the data we have, marked stale.
+					live = false;
+					return;
 				}
+				reports = body.reports;
+				events = body.events;
+				areaStats = body.areaStats;
+				live = true;
+				lastUpdated = new Date();
 			} catch {
 				// offline — keep the data we have
+				live = false;
 			}
 		}, 30_000);
 		return () => clearInterval(interval);
@@ -91,22 +101,39 @@
 			</p>
 		</div>
 		<div class="flex items-center gap-2">
-			<span class="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">
-				<span class="relative flex h-2 w-2">
-					<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-					<span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+			{#if live}
+				<span class="flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">
+					<span class="relative flex h-2 w-2">
+						<span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+						<span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+					</span>
+					Live · updated {timeAgo(lastUpdated.toISOString())}
 				</span>
-				Live · updated {timeAgo(lastUpdated.toISOString())}
-			</span>
+			{:else}
+				<span class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 ring-1 ring-amber-200">
+					<span class="h-2 w-2 rounded-full bg-amber-500"></span>
+					Not updating
+				</span>
+			{/if}
 			<DemoBadge mode={data.mode} />
 		</div>
 	</div>
+
+	{#if unavailable}
+		<div class="mt-4 rounded-2xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
+			<p class="text-sm font-semibold text-amber-900">
+				⚠️ We can't reach the outage database right now, so these numbers are unavailable —
+				<b>this does not mean there are no outages</b>.
+			</p>
+		</div>
+	{/if}
 
 	<!-- Stat cards -->
 	<div class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
 		{#each stats as stat (stat.label)}
 			<div class="rounded-2xl bg-gradient-to-br {toneClasses[stat.tone]} p-4 shadow-sm">
-				<div class="text-3xl font-black tabular-nums">{stat.value}</div>
+				<!-- "—" over a confident 0 when there's no data behind the number. -->
+				<div class="text-3xl font-black tabular-nums">{unavailable ? '—' : stat.value}</div>
 				<div class="mt-0.5 text-[11px] font-bold tracking-wider uppercase opacity-80">
 					{stat.label}
 				</div>
@@ -122,7 +149,9 @@
 				<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
 					Most affected areas
 				</h2>
-				{#if areaStats.length === 0}
+				{#if areaStats.length === 0 && !live}
+					<p class="mt-4 text-sm font-semibold text-amber-700">⚠️ Can't load this right now.</p>
+				{:else if areaStats.length === 0}
 					<p class="mt-4 text-sm text-slate-400">No reports yet.</p>
 				{:else}
 					<ul class="mt-4 space-y-3">
@@ -201,7 +230,11 @@
 			<!-- Open clusters -->
 			<section class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
 				<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">Open clusters</h2>
-				{#if activeEvents.length === 0}
+				{#if activeEvents.length === 0 && !live}
+					<p class="mt-3 text-sm font-semibold text-amber-700">
+						⚠️ Can't load current clusters — this doesn't mean the power is on.
+					</p>
+				{:else if activeEvents.length === 0}
 					<p class="mt-3 text-sm text-slate-400">No open clusters. 🎉</p>
 				{:else}
 					<ul class="mt-3 space-y-2">
