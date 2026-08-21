@@ -7,8 +7,10 @@
  * listenForStaleChunks covers the preloads that never reach it.
  */
 import * as Sentry from '@sentry/sveltekit';
+import { dev } from '$app/environment';
 import { env } from '$env/dynamic/public';
 import type { HandleClientError } from '@sveltejs/kit';
+import { resolveEnvironment } from '$lib/sentryEnvironment';
 import { isReloading, listenForStaleChunks, recoverFromStaleChunk } from '$lib/staleChunk';
 
 // Registered before Sentry.init so recovery is in place even when monitoring
@@ -18,6 +20,7 @@ listenForStaleChunks();
 if (env.PUBLIC_SENTRY_DSN) {
 	Sentry.init({
 		dsn: env.PUBLIC_SENTRY_DSN,
+		environment: resolveEnvironment(env.PUBLIC_VERCEL_ENV, dev),
 		tracesSampleRate: 0.1,
 		// A stale chunk we reloaded through is recovered, not an incident, and
 		// Sentry's own global handlers would otherwise report it as an unhandled
