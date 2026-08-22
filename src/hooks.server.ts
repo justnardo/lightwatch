@@ -6,13 +6,19 @@
  */
 import { sequence } from '@sveltejs/kit/hooks';
 import * as Sentry from '@sentry/sveltekit';
+import { dev } from '$app/environment';
+import { env as privateEnv } from '$env/dynamic/private';
 import { env } from '$env/dynamic/public';
 import type { Handle } from '@sveltejs/kit';
+import { resolveEnvironment } from '$lib/sentryEnvironment';
 import { getSessionId } from '$lib/server/session';
 
 if (env.PUBLIC_SENTRY_DSN) {
 	Sentry.init({
 		dsn: env.PUBLIC_SENTRY_DSN,
+		// Server-side, so the unprefixed system variable is readable directly —
+		// only the client needs the PUBLIC_ copy.
+		environment: resolveEnvironment(privateEnv.VERCEL_ENV, dev),
 		tracesSampleRate: 0.1
 	});
 }
