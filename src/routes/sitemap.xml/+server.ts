@@ -1,35 +1,23 @@
-import { areasForIsland, ISLANDS } from '$lib/constants';
-import { areaPath } from '$lib/slug';
+import { getProvider } from '$lib/server/data/provider';
+import { readOr } from '$lib/server/resilient';
+import { sitemapPaths } from '$lib/server/sitemap';
+import type { AreaStat } from '$lib/types';
 import type { RequestHandler } from './$types';
 
-// Public, indexable routes. Admin and API routes are deliberately absent
-// (robots.txt also disallows them).
-const PAGES = [
-	'/',
-	'/report',
-	'/outage',
-	'/dashboard',
-	'/history',
-	'/faq',
-	'/about',
-	'/contact',
-	'/privacy'
-];
-
 export const GET: RequestHandler = async ({ url }) => {
-	// Per-area outage pages: every curated island/area pair. Reported areas are
-	// no longer merged in separately — an area is only valid if it's on its
-	// island's list, so the list already covers them and Google never sees a
-	// page for a place that isn't really on that island.
-	const paths = new Set<string>(PAGES);
-	for (const island of ISLANDS) {
-		for (const area of areasForIsland(island)) paths.add(areaPath(island, area));
-	}
+	const provider = await getProvider();
+	// Degradable: a stats read that throws falls back to listing every curated
+	// area rather than emptying the sitemap. See sitemapPaths.
+	const stats = await readOr<AreaStat[]>('sitemap:getAreaStats', [], () =>
+		provider.getAreaStats()
+	);
 
 	const body =
 		'<?xml version="1.0" encoding="UTF-8"?>\n' +
 		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-		[...paths].map((p) => `\t<url><loc>${url.origin}${p}</loc></url>`).join('\n') +
+		sitemapPaths(stats.value, stats.ok)
+			.map((p) => `\t<url><loc>${url.origin}${p}</loc></url>`)
+			.join('\n') +
 		'\n</urlset>\n';
 	return new Response(body, {
 		headers: {
