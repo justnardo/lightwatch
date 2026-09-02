@@ -35,7 +35,13 @@ export const GET: RequestHandler = async ({ setHeaders }) => {
 	// Never serve that as if it were real: fail the request so the polling
 	// client keeps the last good data on screen and flags it as not live, and
 	// never let a CDN cache the failure.
-	if (!reports.ok || !events.ok) {
+	//
+	// areaStats counts here too. It is its own read and can fail alone, and
+	// the dashboard poll assigns whatever this returns straight over its
+	// state: an empty list served with live:true renders "No reports yet" on
+	// areas that have plenty — then the edge cache holds that answer for the
+	// next 20 seconds and serves it to everyone.
+	if (!reports.ok || !events.ok || !areaStats.ok) {
 		setHeaders({ 'cache-control': 'no-store' });
 		return json(
 			{ ok: false, live: false, error: 'Live outage data is temporarily unavailable.' },

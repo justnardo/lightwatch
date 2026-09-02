@@ -74,6 +74,17 @@ interface EventRow {
 	moderator_note_at: string | null;
 }
 
+/** One entry in the area_report_stats() jsonb array (0017). */
+interface AreaStatRow {
+	island: string;
+	area: string;
+	totalReports: number;
+	activeReports: number;
+	resolvedReports: number;
+	applianceDamageReports: number;
+	lastReportedAt: string | null;
+}
+
 function rowToReport(row: ReportRow): Report {
 	return {
 		id: row.id,
@@ -172,41 +183,29 @@ export class SupabaseProvider implements DataProvider {
 	}
 
 	async getAreaStats(): Promise<AreaStat[]> {
-		// Aggregate from reports directly; area_stats rollups arrive in Phase 2.
-		const { data, error } = await this.db
-			.from('reports')
-			.select('island, area, status, issue_type, created_at')
-			.eq('is_hidden', false)
-			.limit(2000);
+		// Grouped in Postgres (supabase/migrations/0017_area_report_stats.sql).
+		// This used to read raw `reports` with .limit(2000) and aggregate here,
+		// which quietly stopped being true once the archive outgrew the cap:
+		// the rows PostgREST returned were an arbitrary subset, so every count
+		// built from them was low and the busiest-areas ordering that
+		// /dashboard and /outage rank by could name the wrong areas entirely.
+		//
+		// One jsonb value, not a set of rows — a set-returning RPC is subject
+		// to PostgREST's max-rows cap, which would put a fresh silent ceiling
+		// where the old one was. Keys already match AreaStat, as history_stats
+		// does; counts are cast because bigint is the one field a driver might
+		// hand back as a string.
+		const { data, error } = await this.db.rpc('area_report_stats');
 		if (error) throw new Error(`getAreaStats: ${error.message}`);
-		const byArea = new Map<string, AreaStat>();
-		for (const r of data as Array<{
-			island: string;
-			area: string;
-			status: string;
-			issue_type: string;
-			created_at: string;
-		}>) {
-			const key = `${r.island}|${r.area}`;
-			const stat = byArea.get(key) ?? {
-				island: r.island,
-				area: r.area,
-				totalReports: 0,
-				activeReports: 0,
-				resolvedReports: 0,
-				applianceDamageReports: 0,
-				lastReportedAt: null as string | null
-			};
-			stat.totalReports += 1;
-			if (r.status === 'reported' || r.status === 'multiple_reports') stat.activeReports += 1;
-			if (r.status === 'resolved') stat.resolvedReports += 1;
-			if (r.issue_type === 'appliance_damage') stat.applianceDamageReports += 1;
-			if (stat.lastReportedAt === null || r.created_at > stat.lastReportedAt) {
-				stat.lastReportedAt = r.created_at;
-			}
-			byArea.set(key, stat);
-		}
-		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+		return (data as AreaStatRow[]).map((r) => ({
+			island: r.island,
+			area: r.area,
+			totalReports: Number(r.totalReports),
+			activeReports: Number(r.activeReports),
+			resolvedReports: Number(r.resolvedReports),
+			applianceDamageReports: Number(r.applianceDamageReports),
+			lastReportedAt: r.lastReportedAt
+		}));
 	}
 
 	async listReportedAreas(): Promise<ReportedArea[]> {
@@ -217,12 +216,12 @@ export class SupabaseProvider implements DataProvider {
 		// are an arbitrary subset — areas with real history would vanish from
 		// the sitemap. Expired reports still count; they leave the live map but
 		// never the record, and the page still has something to show.
+		// One jsonb value, not a set of rows: a set-returning RPC is subject to
+		// PostgREST's max-rows cap, which would silently truncate exactly the
+		// list this exists to make complete. See 0016.
 		const { data, error } = await this.db.rpc('reported_areas');
 		if (error) throw new Error(`reported_areas: ${error.message}`);
-		return (data as Array<{ island: string; area: string }>).map((r) => ({
-			island: r.island,
-			area: r.area
-		}));
+		return data as ReportedArea[];
 	}
 
 	async getHistoryStats(days: number): Promise<HistoryStats> {

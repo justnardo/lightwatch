@@ -18,6 +18,14 @@
 -- Hidden reports do not count. They are off the map and out of every public
 -- surface, so they must not be what earns an area a crawl slot.
 --
+-- Returns one jsonb value rather than a set of rows, following history_stats
+-- (0009). A set-returning function is subject to PostgREST's max-rows setting
+-- — a server-side cap this app does not control and cannot detect, which
+-- would silently truncate the list and hand back the very bug this migration
+-- exists to remove. Area names are free text (validate.ts accepts any
+-- settlement up to 80 characters), so the group count has no hard ceiling to
+-- fall back on. One row can't be truncated by a row limit.
+--
 -- Security invoker (the default) on purpose. The server calls this with the
 -- service role; an anon caller reaches it under RLS, and 0002 grants no public
 -- select on raw `reports`, so it returns nothing to the outside. search_path
@@ -25,13 +33,19 @@
 -- ============================================================================
 
 create or replace function reported_areas()
-returns table (island text, area text)
+returns jsonb
 language sql
 stable
 set search_path = public
 as $$
-  select r.island, r.area
-  from reports r
-  where r.is_hidden = false
-  group by r.island, r.area
+  select coalesce(
+    jsonb_agg(jsonb_build_object('island', a.island, 'area', a.area)),
+    '[]'::jsonb
+  )
+  from (
+    select r.island, r.area
+    from reports r
+    where r.is_hidden = false
+    group by r.island, r.area
+  ) a
 $$;
