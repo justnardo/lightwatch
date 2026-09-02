@@ -3,7 +3,54 @@ import { areasForIsland, islandsWithArea } from '$lib/constants';
 import { getProvider } from '$lib/server/data/provider';
 import { readOr } from '$lib/server/resilient';
 import { islandFromSlug, slugify } from '$lib/slug';
+import type { AreaStat } from '$lib/types';
 import type { PageServerLoad } from './$types';
+
+/** The later of two nullable ISO timestamps; null only when both are null. */
+function laterOf(a: string | null, b: string | null): string | null {
+	if (a === null) return b;
+	if (b === null) return a;
+	return new Date(b).getTime() > new Date(a).getTime() ? b : a;
+}
+
+/**
+ * Collapse every stat row behind one area page into a single row.
+ *
+ * `getAreaStats` groups by the exact stored (island, area) string, and area
+ * names are community-typed free text — "Pinewood Gardens", "pinewood
+ * gardens" and "Pinewood Gdns" are three rows that share one page. Taking
+ * whichever row came first showed the page a fraction of its own history;
+ * the /outage directory has always summed the variants, and this is the same
+ * arithmetic for the page they link to.
+ *
+ * Returns null for an area with no rows at all, so the page can tell "no
+ * reports ever filed" (panel hidden) from "all-time totals are zero".
+ */
+function sumStats(rows: AreaStat[], island: string, area: string): AreaStat | null {
+	if (rows.length === 0) return null;
+	// Seeded with the resolved display name rather than reduced from rows[0],
+	// so the total isn't labelled with whichever variant spelling sorted first.
+	return rows.reduce<AreaStat>(
+		(sum, row) => ({
+			island,
+			area,
+			totalReports: sum.totalReports + row.totalReports,
+			activeReports: sum.activeReports + row.activeReports,
+			resolvedReports: sum.resolvedReports + row.resolvedReports,
+			applianceDamageReports: sum.applianceDamageReports + row.applianceDamageReports,
+			lastReportedAt: laterOf(sum.lastReportedAt, row.lastReportedAt)
+		}),
+		{
+			island,
+			area,
+			totalReports: 0,
+			activeReports: 0,
+			resolvedReports: 0,
+			applianceDamageReports: 0,
+			lastReportedAt: null
+		}
+	);
+}
 
 /**
  * Per-area outage page. A page exists for every curated area and for any
@@ -66,7 +113,7 @@ export const load: PageServerLoad = async ({ params }) => {
 		area,
 		events: areaEvents,
 		reports: areaReports,
-		stat: inArea(stats)[0] ?? null,
+		stat: sumStats(inArea(stats), island, area),
 		live,
 		mode: provider.mode
 	};
