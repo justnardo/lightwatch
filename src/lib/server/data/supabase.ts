@@ -217,12 +217,12 @@ export class SupabaseProvider implements DataProvider {
 		// are an arbitrary subset — areas with real history would vanish from
 		// the sitemap. Expired reports still count; they leave the live map but
 		// never the record, and the page still has something to show.
+		// One jsonb value, not a set of rows: a set-returning RPC is subject to
+		// PostgREST's max-rows cap, which would silently truncate exactly the
+		// list this exists to make complete. See 0016.
 		const { data, error } = await this.db.rpc('reported_areas');
 		if (error) throw new Error(`reported_areas: ${error.message}`);
-		return (data as Array<{ island: string; area: string }>).map((r) => ({
-			island: r.island,
-			area: r.area
-		}));
+		return data as ReportedArea[];
 	}
 
 	async getHistoryStats(days: number): Promise<HistoryStats> {
