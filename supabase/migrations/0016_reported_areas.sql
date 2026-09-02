@@ -20,13 +20,15 @@
 --
 -- Security invoker (the default) on purpose. The server calls this with the
 -- service role; an anon caller reaches it under RLS, and 0002 grants no public
--- select on raw `reports`, so it returns nothing to the outside.
+-- select on raw `reports`, so it returns nothing to the outside. search_path
+-- is pinned per the 0011 hardening convention that covers every app function.
 -- ============================================================================
 
 create or replace function reported_areas()
 returns table (island text, area text)
 language sql
 stable
+set search_path = public
 as $$
   select r.island, r.area
   from reports r
