@@ -74,6 +74,17 @@ interface EventRow {
 	moderator_note_at: string | null;
 }
 
+/** One grouped row from the area_report_stats() RPC (0017). */
+interface AreaStatRow {
+	island: string;
+	area: string;
+	total_reports: number;
+	active_reports: number;
+	resolved_reports: number;
+	appliance_damage_reports: number;
+	last_reported_at: string | null;
+}
+
 function rowToReport(row: ReportRow): Report {
 	return {
 		id: row.id,
@@ -172,41 +183,28 @@ export class SupabaseProvider implements DataProvider {
 	}
 
 	async getAreaStats(): Promise<AreaStat[]> {
-		// Aggregate from reports directly; area_stats rollups arrive in Phase 2.
-		const { data, error } = await this.db
-			.from('reports')
-			.select('island, area, status, issue_type, created_at')
-			.eq('is_hidden', false)
-			.limit(2000);
+		// Grouped in Postgres (supabase/migrations/0017_area_report_stats.sql).
+		// This used to read raw `reports` with .limit(2000) and aggregate here,
+		// which quietly stopped being true once the archive outgrew the cap:
+		// the rows PostgREST returned were an arbitrary subset, so every count
+		// built from them was low and the busiest-areas ordering that
+		// /dashboard and /outage rank by could name the wrong areas entirely.
+		// Grouping server-side removes the cap and the round-trip weight both —
+		// one row per populated area instead of thousands of raw ones.
+		const { data, error } = await this.db.rpc('area_report_stats');
 		if (error) throw new Error(`getAreaStats: ${error.message}`);
-		const byArea = new Map<string, AreaStat>();
-		for (const r of data as Array<{
-			island: string;
-			area: string;
-			status: string;
-			issue_type: string;
-			created_at: string;
-		}>) {
-			const key = `${r.island}|${r.area}`;
-			const stat = byArea.get(key) ?? {
-				island: r.island,
-				area: r.area,
-				totalReports: 0,
-				activeReports: 0,
-				resolvedReports: 0,
-				applianceDamageReports: 0,
-				lastReportedAt: null as string | null
-			};
-			stat.totalReports += 1;
-			if (r.status === 'reported' || r.status === 'multiple_reports') stat.activeReports += 1;
-			if (r.status === 'resolved') stat.resolvedReports += 1;
-			if (r.issue_type === 'appliance_damage') stat.applianceDamageReports += 1;
-			if (stat.lastReportedAt === null || r.created_at > stat.lastReportedAt) {
-				stat.lastReportedAt = r.created_at;
-			}
-			byArea.set(key, stat);
-		}
-		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+		// Counts arrive as bigint, which PostgREST renders as a JSON number
+		// here (area counts are nowhere near 2^53) — Number() is belt and
+		// braces against a driver that hands them back as strings.
+		return (data as AreaStatRow[]).map((r) => ({
+			island: r.island,
+			area: r.area,
+			totalReports: Number(r.total_reports),
+			activeReports: Number(r.active_reports),
+			resolvedReports: Number(r.resolved_reports),
+			applianceDamageReports: Number(r.appliance_damage_reports),
+			lastReportedAt: r.last_reported_at
+		}));
 	}
 
 	async listReportedAreas(): Promise<ReportedArea[]> {
