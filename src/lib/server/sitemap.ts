@@ -23,7 +23,7 @@
  */
 import { areasForIsland, ISLANDS } from '$lib/constants';
 import { areaPath } from '$lib/slug';
-import type { AreaStat } from '$lib/types';
+import type { ReportedArea } from '$lib/types';
 
 /**
  * Public, indexable routes. Admin and API routes are deliberately absent
@@ -44,25 +44,32 @@ export const STATIC_PAGES = [
 /**
  * Static pages, plus the curated areas that have report history.
  *
- * `statsAreLive` must be the `ok` flag from the stats read. With the database
- * down we cannot tell an area with history from one without, and a sitemap
- * that had silently dropped every area page would read to Google as the whole
+ * `reportedAreas` must come from a complete read of the record — the
+ * provider's listReportedAreas(), which groups in Postgres and is not row
+ * capped. It must NOT be derived from getAreaStats(): that read takes 2000
+ * raw report rows with no ordering, so once the archive outgrows the cap the
+ * rows it returns are an arbitrary subset, and any area whose reports fell
+ * outside it would be dropped here despite having history. Withholding a page
+ * that has something to say is the exact failure this file exists to avoid,
+ * and it would happen silently, growing worse as the site succeeds.
+ *
+ * `areasAreLive` must be the `ok` flag from that read. With the database down
+ * we cannot tell an area with history from one without, and a sitemap that
+ * had silently dropped every area page would read to Google as the whole
  * section being retired — so a failed read falls back to listing them all,
  * which is exactly the behaviour this file replaced.
  */
-export function sitemapPaths(stats: AreaStat[], statsAreLive: boolean): string[] {
+export function sitemapPaths(reportedAreas: ReportedArea[], areasAreLive: boolean): string[] {
 	const paths = new Set<string>(STATIC_PAGES);
 
 	// Match on the slug, not the stored name: area names are community-typed
 	// free text and vary in case and punctuation between rows.
-	const reported = new Set(
-		stats.filter((s) => s.totalReports > 0).map((s) => areaPath(s.island, s.area))
-	);
+	const reported = new Set(reportedAreas.map((a) => areaPath(a.island, a.area)));
 
 	for (const island of ISLANDS) {
 		for (const area of areasForIsland(island)) {
 			const path = areaPath(island, area);
-			if (statsAreLive && !reported.has(path)) continue;
+			if (areasAreLive && !reported.has(path)) continue;
 			paths.add(path);
 		}
 	}

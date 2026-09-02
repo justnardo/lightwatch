@@ -26,6 +26,7 @@ import type {
 	PublicReport,
 	PushSubscriptionJson,
 	Report,
+	ReportedArea,
 	ReportSource,
 	ReportStatus,
 	WhatsAppSession
@@ -206,6 +207,22 @@ export class SupabaseProvider implements DataProvider {
 			byArea.set(key, stat);
 		}
 		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+	}
+
+	async listReportedAreas(): Promise<ReportedArea[]> {
+		// Grouped in Postgres (supabase/migrations/0016_reported_areas.sql), so
+		// the answer is complete however large the archive gets. Deliberately
+		// NOT derived from getAreaStats(): that read caps at 2000 raw rows with
+		// no ordering, and once the record passes the cap the rows it returns
+		// are an arbitrary subset — areas with real history would vanish from
+		// the sitemap. Expired reports still count; they leave the live map but
+		// never the record, and the page still has something to show.
+		const { data, error } = await this.db.rpc('reported_areas');
+		if (error) throw new Error(`reported_areas: ${error.message}`);
+		return (data as Array<{ island: string; area: string }>).map((r) => ({
+			island: r.island,
+			area: r.area
+		}));
 	}
 
 	async getHistoryStats(days: number): Promise<HistoryStats> {
