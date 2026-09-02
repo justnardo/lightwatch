@@ -30,6 +30,7 @@ import type {
 	PublicReport,
 	PushSubscriptionJson,
 	Report,
+	ReportedArea,
 	ReportStatus,
 	WhatsAppSession
 } from '$lib/types';
@@ -358,6 +359,17 @@ export class DemoProvider implements DataProvider {
 			byArea.set(key, stat);
 		}
 		return [...byArea.values()].sort((a, b) => b.totalReports - a.totalReports);
+	}
+
+	async listReportedAreas(): Promise<ReportedArea[]> {
+		// Mirrors reported_areas() in 0016: every distinct non-hidden
+		// island/area, over the whole record and with no cap.
+		const seen = new Map<string, ReportedArea>();
+		for (const r of this.reports) {
+			if (r.isHidden) continue;
+			seen.set(`${r.island}|${r.area}`, { island: r.island, area: r.area });
+		}
+		return [...seen.values()];
 	}
 
 	async getHistoryStats(days: number): Promise<HistoryStats> {

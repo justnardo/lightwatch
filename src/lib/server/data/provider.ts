@@ -25,6 +25,7 @@ import type {
 	PushSubscriptionJson,
 	PublicReport,
 	Report,
+	ReportedArea,
 	ReportStatus,
 	WhatsAppSession
 } from '$lib/types';
@@ -36,6 +37,14 @@ export interface DataProvider {
 	listPublicReports(): Promise<PublicReport[]>;
 	listOutageEvents(): Promise<OutageEvent[]>;
 	getAreaStats(): Promise<AreaStat[]>;
+	/**
+	 * Every island/area that has any non-hidden report behind it, over the
+	 * complete record. Distinct from getAreaStats(), whose counts come from a
+	 * capped read of raw reports: this one must be exhaustive, because the
+	 * sitemap uses it to decide which area pages to withhold from Google and a
+	 * missing row there silently un-lists a page that has history.
+	 */
+	listReportedAreas(): Promise<ReportedArea[]>;
 	/** Aggregated history over the last N days (expired reports included —
 	 * they leave the live map but never the record). */
 	getHistoryStats(days: number): Promise<HistoryStats>;

@@ -103,6 +103,17 @@ export interface AreaStat {
 	lastReportedAt: string | null;
 }
 
+/**
+ * An island/area pair that has report history — an existence fact, not a
+ * count. Deliberately separate from AreaStat: the counts there come from a
+ * capped read of raw reports, while this is derived from the complete record
+ * (see reported_areas() in 0016). The sitemap needs the complete answer.
+ */
+export interface ReportedArea {
+	island: string;
+	area: string;
+}
+
 export interface WhatsAppSession {
 	phoneNumber: string;
 	currentStep: string;
