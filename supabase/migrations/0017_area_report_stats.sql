@@ -30,37 +30,55 @@
 --   resolvedReports status 'resolved' (includes "[Power restored]" signals)
 --   lastReportedAt  max(created_at)
 --
+-- Returns one jsonb value rather than a set of rows, following history_stats
+-- (0009) and reported_areas (0016). A set-returning function is subject to
+-- PostgREST's max-rows setting — a server-side cap this app does not control
+-- and cannot detect — which would silently truncate the rollup and reinstate
+-- the very bug this migration removes, one layer further out. Area names are
+-- free text (validate.ts accepts any settlement up to 80 characters), so the
+-- group count has no hard ceiling to fall back on. One row cannot be cut
+-- short by a row limit.
+--
 -- Security invoker with a pinned search_path, per the 0011 convention. The
 -- server calls this as the service role; an anon caller reaches it under RLS
 -- and 0002 grants no public select on raw `reports`, so it returns nothing.
 -- ============================================================================
 
 create or replace function area_report_stats()
-returns table (
-  island                   text,
-  area                     text,
-  total_reports            bigint,
-  active_reports           bigint,
-  resolved_reports         bigint,
-  appliance_damage_reports bigint,
-  last_reported_at         timestamptz
-)
+returns jsonb
 language sql
 stable
 set search_path = public
 as $$
-  select
-    r.island,
-    r.area,
-    count(*) as total_reports,
-    count(*) filter (where r.status in ('reported', 'multiple_reports')) as active_reports,
-    count(*) filter (where r.status = 'resolved') as resolved_reports,
-    count(*) filter (where r.issue_type = 'appliance_damage') as appliance_damage_reports,
-    max(r.created_at) as last_reported_at
-  from reports r
-  where r.is_hidden = false
-  group by r.island, r.area
-  -- Busiest first: /dashboard takes the top 8 straight off this order. Area
-  -- name breaks ties so equal-volume areas do not shuffle between requests.
-  order by total_reports desc, r.area
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'island', a.island,
+      'area', a.area,
+      'totalReports', a.total_reports,
+      'activeReports', a.active_reports,
+      'resolvedReports', a.resolved_reports,
+      'applianceDamageReports', a.appliance_damage_reports,
+      'lastReportedAt', a.last_reported_at
+    )
+    -- Busiest first: /dashboard takes the top 8 straight off this order.
+    -- Island and area both break ties, because area names are unique only
+    -- WITHIN an island (Bimini and Exuma both have a Williams Town — see
+    -- ISLAND_AREAS in src/lib/constants.ts). Without the island, two
+    -- equal-volume rows sharing a name could still swap places between
+    -- requests, including across the dashboard's eighth-row boundary.
+    order by a.total_reports desc, a.island, a.area
+  ), '[]'::jsonb)
+  from (
+    select
+      r.island,
+      r.area,
+      count(*) as total_reports,
+      count(*) filter (where r.status in ('reported', 'multiple_reports')) as active_reports,
+      count(*) filter (where r.status = 'resolved') as resolved_reports,
+      count(*) filter (where r.issue_type = 'appliance_damage') as appliance_damage_reports,
+      max(r.created_at) as last_reported_at
+    from reports r
+    where r.is_hidden = false
+    group by r.island, r.area
+  ) a
 $$;

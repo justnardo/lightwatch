@@ -98,5 +98,8 @@ export const load: PageServerLoad = async () => {
 		})
 	}));
 
-	return { islands, live: eventsRead.ok, mode: provider.mode };
+	// Both reads feed the rows: events give the live badges, stats give the
+	// report volume each island's list is ordered by. Either failing means
+	// what is on screen is not the live picture.
+	return { islands, live: eventsRead.ok && statsRead.ok, mode: provider.mode };
 };

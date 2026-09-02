@@ -23,7 +23,12 @@ export const load: PageServerLoad = async ({ params }) => {
 	const events = eventsRead.value;
 	const reports = reportsRead.value;
 	const stats = statsRead.value;
-	const live = eventsRead.ok && reportsRead.ok;
+	// The stats read counts as well: an all-time stat row is one of the three
+	// things that can resolve a free-text area below, so with it down we
+	// cannot tell a real area from a junk slug — and this flag is what turns
+	// that into a 503 rather than a 404 telling search engines the page is
+	// gone. It also guards the counts card against showing a partial total.
+	const live = eventsRead.ok && reportsRead.ok && statsRead.ok;
 
 	// Everything filed for this island whose area collapses to the requested
 	// slug. Free-text area names can vary in case/punctuation between rows, so

@@ -74,15 +74,15 @@ interface EventRow {
 	moderator_note_at: string | null;
 }
 
-/** One grouped row from the area_report_stats() RPC (0017). */
+/** One entry in the area_report_stats() jsonb array (0017). */
 interface AreaStatRow {
 	island: string;
 	area: string;
-	total_reports: number;
-	active_reports: number;
-	resolved_reports: number;
-	appliance_damage_reports: number;
-	last_reported_at: string | null;
+	totalReports: number;
+	activeReports: number;
+	resolvedReports: number;
+	applianceDamageReports: number;
+	lastReportedAt: string | null;
 }
 
 function rowToReport(row: ReportRow): Report {
@@ -189,21 +189,22 @@ export class SupabaseProvider implements DataProvider {
 		// the rows PostgREST returned were an arbitrary subset, so every count
 		// built from them was low and the busiest-areas ordering that
 		// /dashboard and /outage rank by could name the wrong areas entirely.
-		// Grouping server-side removes the cap and the round-trip weight both —
-		// one row per populated area instead of thousands of raw ones.
+		//
+		// One jsonb value, not a set of rows — a set-returning RPC is subject
+		// to PostgREST's max-rows cap, which would put a fresh silent ceiling
+		// where the old one was. Keys already match AreaStat, as history_stats
+		// does; counts are cast because bigint is the one field a driver might
+		// hand back as a string.
 		const { data, error } = await this.db.rpc('area_report_stats');
 		if (error) throw new Error(`getAreaStats: ${error.message}`);
-		// Counts arrive as bigint, which PostgREST renders as a JSON number
-		// here (area counts are nowhere near 2^53) — Number() is belt and
-		// braces against a driver that hands them back as strings.
 		return (data as AreaStatRow[]).map((r) => ({
 			island: r.island,
 			area: r.area,
-			totalReports: Number(r.total_reports),
-			activeReports: Number(r.active_reports),
-			resolvedReports: Number(r.resolved_reports),
-			applianceDamageReports: Number(r.appliance_damage_reports),
-			lastReportedAt: r.last_reported_at
+			totalReports: Number(r.totalReports),
+			activeReports: Number(r.activeReports),
+			resolvedReports: Number(r.resolvedReports),
+			applianceDamageReports: Number(r.applianceDamageReports),
+			lastReportedAt: r.lastReportedAt
 		}));
 	}
 

@@ -23,11 +23,11 @@ function statRow(over: Record<string, unknown> = {}) {
 	return {
 		island: 'New Providence',
 		area: 'Pinewood Gardens',
-		total_reports: 9,
-		active_reports: 4,
-		resolved_reports: 3,
-		appliance_damage_reports: 2,
-		last_reported_at: '2026-08-31T18:04:00+00:00',
+		totalReports: 9,
+		activeReports: 4,
+		resolvedReports: 3,
+		applianceDamageReports: 2,
+		lastReportedAt: '2026-08-31T18:04:00+00:00',
 		...over
 	};
 }
@@ -52,13 +52,18 @@ describe('SupabaseProvider.getAreaStats', () => {
 		// The old path went through .from('reports').limit(2000); `from` throws
 		// here, so any relapse fails loudly rather than quietly under-counting.
 		expect(from).not.toHaveBeenCalled();
+		// Nothing narrows the RPC either: a .range()/.limit() on a set-returning
+		// call would put a fresh silent ceiling where the old one was. The
+		// function returns one jsonb value precisely so it cannot be truncated.
+		expect(rpc).toHaveBeenCalledTimes(1);
+		expect(rpc.mock.calls[0]).toHaveLength(1);
 	});
 
 	it('returns every area, past any number of reports', async () => {
 		// 400 areas, ~5000 reports between them — well beyond the old 2000-row
 		// cap, which could only ever have described some of them.
 		const rows = Array.from({ length: 400 }, (_, i) =>
-			statRow({ area: `Area ${i}`, total_reports: 5 + (i % 20) })
+			statRow({ area: `Area ${i}`, totalReports: 5 + (i % 20) })
 		);
 		rpc.mockResolvedValue({ data: rows, error: null });
 
@@ -72,9 +77,9 @@ describe('SupabaseProvider.getAreaStats', () => {
 		// /dashboard renders areaStats.slice(0, 8), so position is meaning.
 		rpc.mockResolvedValue({
 			data: [
-				statRow({ area: 'Busiest', total_reports: 30 }),
-				statRow({ area: 'Middling', total_reports: 12 }),
-				statRow({ area: 'Quietest', total_reports: 1 })
+				statRow({ area: 'Busiest', totalReports: 30 }),
+				statRow({ area: 'Middling', totalReports: 12 }),
+				statRow({ area: 'Quietest', totalReports: 1 })
 			],
 			error: null
 		});
@@ -100,7 +105,7 @@ describe('SupabaseProvider.getAreaStats', () => {
 
 	it('reads counts a driver hands back as bigint strings', async () => {
 		rpc.mockResolvedValue({
-			data: [statRow({ total_reports: '9', active_reports: '4' })],
+			data: [statRow({ totalReports: '9', activeReports: '4' })],
 			error: null
 		});
 		const [stat] = await provider.getAreaStats();
