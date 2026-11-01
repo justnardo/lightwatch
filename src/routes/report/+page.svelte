@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentAttribution } from '$lib/attribution';
 	import { markConfirmed } from '$lib/confirmed';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -330,7 +331,8 @@
 			longitude: coords?.lng ?? null,
 			description: buildDescription(),
 			photoUrls: photoDataUrl ? [photoDataUrl] : [],
-			clientReportId: attemptId
+			clientReportId: attemptId,
+			attribution: currentAttribution()
 		};
 		let res: Response;
 		try {

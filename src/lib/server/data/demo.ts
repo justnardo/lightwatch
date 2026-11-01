@@ -34,7 +34,9 @@ import type {
 	ReportStatus,
 	WhatsAppSession
 } from '$lib/types';
+import { attributionForReport } from '$lib/attribution';
 import { alertKindFor } from '../alerts';
+import { computeGrowthMetrics } from '../growth';
 import { assignToEvent, corroborateDamage, expireStale, recomputeEvent } from '../clustering';
 import type { DataProvider } from './provider';
 import { buildHistorySeedReports, buildSeedReports } from './seed';
@@ -496,6 +498,7 @@ export class DemoProvider implements DataProvider {
 			const fallback = fallbackCoords(input.island, input.area);
 			if (fallback) [latitude, longitude] = fallback;
 		}
+		const attribution = attributionForReport(input);
 		const report: Report = {
 			id: crypto.randomUUID(),
 			sessionId: input.sessionId,
@@ -517,7 +520,9 @@ export class DemoProvider implements DataProvider {
 			updatedAt: now.toISOString(),
 			expiresAt: new Date(now.getTime() + REPORT_TTL_HOURS * 3600_000).toISOString(),
 			isFlagged: false,
-			isHidden: false
+			isHidden: false,
+			acqChannel: attribution?.channel ?? null,
+			acqDetail: attribution?.detail ?? null
 		};
 		const before = this.statusSnapshot();
 		const event = this.ingest(report, now);
@@ -611,7 +616,8 @@ export class DemoProvider implements DataProvider {
 			newFollowers: this.followers.filter((f) => new Date(f.createdAt).getTime() >= since)
 				.length,
 			alertsSent,
-			alertsPending
+			alertsPending,
+			growth: computeGrowthMetrics(this.reports, this.events, days)
 		};
 	}
 

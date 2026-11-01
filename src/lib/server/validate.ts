@@ -11,6 +11,7 @@ import {
 	isIssueType,
 	knownArea
 } from '$lib/constants';
+import { parseAttribution } from '$lib/attribution';
 import type { NewReportInput, ReportSource } from '$lib/types';
 
 const MAX_AREA_LEN = 80;
@@ -181,7 +182,9 @@ export function validateReportInput(
 			longitude,
 			description,
 			photoUrls,
-			clientReportId
+			clientReportId,
+			// Advisory only — malformed attribution is dropped, never rejected.
+			attribution: parseAttribution(body.attribution)
 		}
 	};
 }

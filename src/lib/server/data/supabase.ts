@@ -10,8 +10,10 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { fallbackCoords, familyOf, REPORT_TTL_HOURS, RESTORED_PREFIX, roundCoord } from '$lib/constants';
+import { attributionForReport } from '$lib/attribution';
 import type {
 	AdminAnalytics,
+	GrowthMetrics,
 	AreaAlert,
 	AreaFollower,
 	AreaStat,
@@ -53,6 +55,9 @@ interface ReportRow {
 	expires_at: string | null;
 	is_flagged: boolean;
 	is_hidden: boolean;
+	/** Absent until migration 0018 is applied. */
+	acq_channel?: string | null;
+	acq_detail?: string | null;
 }
 
 interface EventRow {
@@ -85,6 +90,33 @@ interface AreaStatRow {
 	lastReportedAt: string | null;
 }
 
+/** growth_metrics() returns jsonb; numbers can arrive as strings via numeric. */
+function parseGrowthMetrics(raw: unknown): GrowthMetrics {
+	const g = raw as Record<string, unknown>;
+	const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+	const median = g.medianMinutesToVerify;
+	return {
+		uniqueReporters: num(g.uniqueReporters),
+		newReporters: num(g.newReporters),
+		repeatReporters: num(g.repeatReporters),
+		verifiedMeasured: num(g.verifiedMeasured),
+		medianMinutesToVerify: median === null || median === undefined ? null : Number(median),
+		byChannel: Array.isArray(g.byChannel)
+			? (g.byChannel as Array<{ channel: string; count: unknown }>).map((c) => ({
+					channel: c.channel as GrowthMetrics['byChannel'][number]['channel'],
+					count: num(c.count)
+				}))
+			: []
+	};
+}
+
+/** PostgREST's "column not in schema cache" (PGRST204) / Postgres 42703. */
+function isMissingAcqColumn(error: { code?: string; message?: string }): boolean {
+	return (
+		(error.code === 'PGRST204' || error.code === '42703') && /acq_/.test(error.message ?? '')
+	);
+}
+
 function rowToReport(row: ReportRow): Report {
 	return {
 		id: row.id,
@@ -105,7 +137,9 @@ function rowToReport(row: ReportRow): Report {
 		updatedAt: row.updated_at,
 		expiresAt: row.expires_at ?? row.created_at,
 		isFlagged: row.is_flagged,
-		isHidden: row.is_hidden
+		isHidden: row.is_hidden,
+		acqChannel: (row.acq_channel ?? null) as Report['acqChannel'],
+		acqDetail: row.acq_detail ?? null
 	};
 }
 
@@ -290,29 +324,39 @@ export class SupabaseProvider implements DataProvider {
 			const fallback = fallbackCoords(input.island, input.area);
 			if (fallback) [latitude, longitude] = fallback;
 		}
-		const { data, error } = await this.db
-			.from('reports')
-			.insert({
-				session_id: input.sessionId,
-				source: input.source,
-				issue_type: input.issueType,
-				issue_family: familyOf(input.issueType),
-				island: input.island,
-				area: input.area,
-				latitude,
-				longitude,
-				location_source: locationSource,
-				description: input.description ?? null,
-				photo_urls: input.photoUrls ?? [],
-				// Restoration signals are visible on the map (green dot) but are
-				// stored resolved so they never count as outage evidence (the
-				// clustering functions skip resolved reports — migration 0011).
-				status: input.description?.startsWith(RESTORED_PREFIX) ? 'resolved' : 'reported',
-				expires_at: expiresAt,
-				client_report_id: input.clientReportId ?? null
-			})
-			.select('*')
-			.single();
+		const attribution = attributionForReport(input);
+		const row: Record<string, unknown> = {
+			session_id: input.sessionId,
+			source: input.source,
+			issue_type: input.issueType,
+			issue_family: familyOf(input.issueType),
+			island: input.island,
+			area: input.area,
+			latitude,
+			longitude,
+			location_source: locationSource,
+			description: input.description ?? null,
+			photo_urls: input.photoUrls ?? [],
+			// Restoration signals are visible on the map (green dot) but are
+			// stored resolved so they never count as outage evidence (the
+			// clustering functions skip resolved reports — migration 0011).
+			status: input.description?.startsWith(RESTORED_PREFIX) ? 'resolved' : 'reported',
+			expires_at: expiresAt,
+			client_report_id: input.clientReportId ?? null
+		};
+		if (attribution) {
+			row.acq_channel = attribution.channel;
+			row.acq_detail = attribution.detail;
+		}
+		let { data, error } = await this.db.from('reports').insert(row).select('*').single();
+		if (error && attribution && isMissingAcqColumn(error)) {
+			// Code deployed ahead of migration 0018. Losing the attribution is
+			// fine; losing an outage report is not — file it without.
+			console.warn('[reports] acq_* columns missing — apply migration 0018');
+			delete row.acq_channel;
+			delete row.acq_detail;
+			({ data, error } = await this.db.from('reports').insert(row).select('*').single());
+		}
 		if (error) {
 			// 23505 on the idempotency key means this exact report attempt is
 			// already stored: the first request landed and only its response was
@@ -470,7 +514,20 @@ export class SupabaseProvider implements DataProvider {
 		if (sent.error) throw new Error(`getAdminAnalytics alerts sent: ${sent.error.message}`);
 		if (pending.error) throw new Error(`getAdminAnalytics alerts pending: ${pending.error.message}`);
 
+		// Growth metrics are additive: if they can't be read (migration 0018
+		// not applied yet), the rest of the analytics tab still renders.
+		let growth: GrowthMetrics | null = null;
+		const { data: growthData, error: growthError } = await this.db.rpc('growth_metrics', {
+			p_days: days
+		});
+		if (growthError) {
+			console.error(`[analytics] growth_metrics: ${growthError.message}`);
+		} else if (growthData) {
+			growth = parseGrowthMetrics(growthData);
+		}
+
 		return {
+			growth,
 			periodDays: days,
 			bySource: [...sourceCounts.entries()]
 				.map(([source, count]) => ({ source: source as AdminAnalytics['bySource'][number]['source'], count }))

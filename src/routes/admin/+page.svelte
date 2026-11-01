@@ -23,6 +23,22 @@
 		api: 'API'
 	};
 
+	const CHANNEL_LABEL: Record<string, string> = {
+		search: 'Search',
+		social: 'Social',
+		whatsapp: 'WhatsApp',
+		push: 'Push alerts',
+		referral: 'Other sites',
+		direct: 'Direct',
+		unknown: 'Not recorded'
+	};
+
+	function formatMinutes(mins: number): string {
+		if (mins < 1) return '< 1 min';
+		if (mins < 90) return `${Math.round(mins)} min`;
+		return `${(mins / 60).toFixed(1)} h`;
+	}
+
 	const flaggedCount = $derived(
 		data.authed ? data.reports.filter((r) => r.isFlagged && !r.isHidden).length : 0
 	);
@@ -849,6 +865,72 @@
 					</div>
 				</div>
 			</div>
+
+			<!-- Reporter growth: who's reporting, who comes back, how they found us. -->
+			{#if data.analytics.growth}
+				{@const g = data.analytics.growth}
+				{@const maxChannel = Math.max(1, ...g.byChannel.map((c) => c.count))}
+				<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+						<div class="text-2xl font-extrabold text-navy-800 tabular-nums">
+							{g.uniqueReporters}
+							{#if g.newReporters > 0}
+								<span class="text-sm font-bold text-green-600">+{g.newReporters} new</span>
+							{/if}
+						</div>
+						<div class="text-xs font-semibold text-slate-500">unique reporters</div>
+					</div>
+					<div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+						<div class="text-2xl font-extrabold text-navy-800 tabular-nums">
+							{g.repeatReporters}
+							{#if g.uniqueReporters > 0}
+								<span class="text-sm font-bold text-slate-400">
+									{Math.round((g.repeatReporters / g.uniqueReporters) * 100)}%
+								</span>
+							{/if}
+						</div>
+						<div class="text-xs font-semibold text-slate-500">repeat reporters (2+ outages)</div>
+					</div>
+					<div class="col-span-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100 sm:col-span-1">
+						<div class="text-2xl font-extrabold text-gold-600 tabular-nums">
+							{g.medianMinutesToVerify === null ? '—' : formatMinutes(g.medianMinutesToVerify)}
+						</div>
+						<div class="text-xs font-semibold text-slate-500">
+							median time to verify{g.verifiedMeasured > 0
+								? ` (${g.verifiedMeasured} ${g.verifiedMeasured === 1 ? 'outage' : 'outages'})`
+								: ''}
+						</div>
+					</div>
+				</div>
+				<div class="mt-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+					<h2 class="text-sm font-extrabold tracking-wide text-navy-700 uppercase">
+						How reporters found LightWatch
+					</h2>
+					<div class="mt-3 space-y-2.5">
+						{#each g.byChannel as c (c.channel)}
+							<div class="flex items-center gap-2" title={c.channel === 'unknown' ? 'Filed before tracking began, or sent without it' : undefined}>
+								<span class="w-24 shrink-0 text-xs font-semibold {c.channel === 'unknown' ? 'text-slate-400' : 'text-slate-600'}">
+									{CHANNEL_LABEL[c.channel] ?? c.channel}
+								</span>
+								<div class="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
+									<div
+										class="h-full rounded-full {c.channel === 'unknown' ? 'bg-slate-300' : 'bg-gold-400'}"
+										style="width:{(c.count / maxChannel) * 100}%"
+									></div>
+								</div>
+								<span class="w-9 text-right text-xs font-bold text-navy-800 tabular-nums">{c.count}</span>
+							</div>
+						{:else}
+							<p class="text-sm text-slate-400">No reports in this period.</p>
+						{/each}
+					</div>
+				</div>
+			{:else if data.mode === 'supabase'}
+				<p class="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
+					Reporter growth metrics are unavailable — apply migration
+					<code class="font-mono">0018_growth_metrics.sql</code> to enable them.
+				</p>
+			{/if}
 
 			<!-- Daily trend — spikes are storms, flat lines are peace. -->
 			{@const dayTotals = data.history.daily.map(

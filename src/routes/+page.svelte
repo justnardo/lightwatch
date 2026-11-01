@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { currentAttribution } from '$lib/attribution';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
 	import IssueIcon from '$lib/components/IssueIcon.svelte';
 	import LegendItems from '$lib/components/LegendItems.svelte';
@@ -109,7 +110,8 @@
 						event.dominantIssueType ??
 						(event.issueFamily === 'streetlight' ? 'broken_streetlight' : 'power_outage'),
 					island: event.island,
-					area: event.area
+					area: event.area,
+					attribution: currentAttribution()
 				})
 			});
 			const body = await res.json();
