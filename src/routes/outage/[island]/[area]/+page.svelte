@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { currentAttribution } from '$lib/attribution';
 	import AreaAlertBell from '$lib/components/AreaAlertBell.svelte';
 	import { getConfirmedMap, markConfirmed } from '$lib/confirmed';
 	import DemoBadge from '$lib/components/DemoBadge.svelte';
@@ -44,7 +45,8 @@
 						primary.dominantIssueType ??
 						(primary.issueFamily === 'streetlight' ? 'broken_streetlight' : 'power_outage'),
 					island: data.island,
-					area: data.area
+					area: data.area,
+					attribution: currentAttribution()
 				})
 			});
 			const body = await res.json();

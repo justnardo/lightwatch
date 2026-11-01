@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import DisclaimerBanner from '$lib/components/DisclaimerBanner.svelte';
 	import InstallPrompt from '$lib/components/InstallPrompt.svelte';
+	import { captureLanding } from '$lib/attribution';
 	import { flushQueuedReports } from '$lib/offlineQueue';
 	import './layout.css';
 
@@ -15,6 +16,13 @@
 		const flush = () => void flushQueuedReports();
 		window.addEventListener('online', flush);
 		return () => window.removeEventListener('online', flush);
+	});
+
+	// Remember how this visitor arrived (search, WhatsApp, push…) so a report
+	// they file later can say which channel brought them. Runs once per full
+	// page load — client-side navigation keeps the original referrer and URL.
+	$effect(() => {
+		captureLanding(new URL(window.location.href), document.referrer);
 	});
 
 	// Service worker registration (SvelteKit's automatic one is disabled in

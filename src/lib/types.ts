@@ -7,6 +7,8 @@
  * coordinates rounded to ~110 m, no session/PII fields.
  */
 
+import type { AcqChannel, Attribution } from '$lib/attribution';
+
 export type IssueType =
 	| 'power_outage'
 	| 'flickering_power'
@@ -52,6 +54,10 @@ export interface Report {
 	expiresAt: string;
 	isFlagged: boolean;
 	isHidden: boolean;
+	/** How the reporter found LightWatch (src/lib/attribution.ts). Absent on
+	 * reports filed before attribution existed. */
+	acqChannel?: AcqChannel | null;
+	acqDetail?: string | null;
 }
 
 export interface PublicReport {
@@ -221,6 +227,24 @@ export interface AdminAnalytics {
 	/** Alerts delivered in the period / waiting right now. */
 	alertsSent: number;
 	alertsPending: number;
+	/** Reporter growth and verification speed. null when it couldn't be read
+	 * (e.g. migration 0018 not yet applied) — the rest still renders. */
+	growth: GrowthMetrics | null;
+}
+
+/** Mirrors growth_metrics() in supabase/migrations/0018_growth_metrics.sql. */
+export interface GrowthMetrics {
+	uniqueReporters: number;
+	/** Reporters whose first-ever report falls in the period. */
+	newReporters: number;
+	/** Period reporters who have reported 2+ separate outages, all time. */
+	repeatReporters: number;
+	/** Verified events in the period with a measurable time to verify. */
+	verifiedMeasured: number;
+	/** First report → 3rd distinct reporter. null when nothing was verified. */
+	medianMinutesToVerify: number | null;
+	/** Reports per acquisition channel; 'unknown' = no attribution recorded. */
+	byChannel: Array<{ channel: AcqChannel | 'unknown'; count: number }>;
 }
 
 /**
@@ -258,4 +282,6 @@ export interface NewReportInput {
 	 * admin and API reports.
 	 */
 	clientReportId?: string | null;
+	/** How the reporter found LightWatch; absent when not known. */
+	attribution?: Attribution | null;
 }
