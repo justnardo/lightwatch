@@ -54,6 +54,9 @@ export function computeGrowthMetrics(
 		const firstBySession = new Map<string, number>();
 		for (const r of all) {
 			if (r.outageEventId !== e.id) continue;
+			// Corroborating damage reports attach to the event but never count
+			// toward verification, so they can't be the report that verifies it.
+			if (r.issueFamily === 'appliance_damage') continue;
 			const t = new Date(r.createdAt).getTime();
 			firstBySession.set(r.sessionId, Math.min(firstBySession.get(r.sessionId) ?? Infinity, t));
 		}

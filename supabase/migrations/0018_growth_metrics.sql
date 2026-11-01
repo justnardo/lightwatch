@@ -30,6 +30,9 @@
 -- including for every outage before this migration. Restoration signals
 -- ("[Power restored]" — RESTORED_PREFIX in src/lib/constants.ts) attach to
 -- events without counting as reporters (0011), so they are excluded here too.
+-- Appliance-damage reports also attach to events (as corroboration) without
+-- counting toward verification, so they are left out of the timing — though
+-- their senders still count as reporters in the growth numbers.
 -- Keep the 3 in sync with VERIFY_THRESHOLD in src/lib/constants.ts and the
 -- definitions in sync with DemoProvider.getAdminAnalytics.
 --
@@ -100,6 +103,9 @@ reporter_firsts as (
   select v.id, v.first_reported_at, x.session_id, min(x.created_at) as t
   from ver v
   join all_r x on x.outage_event_id = v.id
+  -- Corroborating damage reports attach to the event but never count toward
+  -- verification (recompute_outage_event, 0015) — so they can't verify it.
+             and x.issue_family <> 'appliance_damage'
   group by v.id, v.first_reported_at, x.session_id
 ),
 third as (

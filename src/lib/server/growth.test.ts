@@ -90,6 +90,28 @@ describe('computeGrowthMetrics', () => {
 		expect(g.uniqueReporters).toBe(3);
 	});
 
+	it('never lets an attached appliance-damage report verify an outage', () => {
+		// Outage reporters at minutes 0, 10 and 30, plus a different person's
+		// damage report at minute 5 that corroboration attached to the event.
+		const e = event({ uniqueReporterCount: 3, firstReportedAt: minutesAgo(60) });
+		const reports = [
+			report({ sessionId: 'a', outageEventId: 'e1', createdAt: minutesAgo(60) }),
+			report({
+				sessionId: 'dmg',
+				outageEventId: 'e1',
+				createdAt: minutesAgo(55),
+				issueType: 'appliance_damage',
+				issueFamily: 'appliance_damage'
+			}),
+			report({ sessionId: 'b', outageEventId: 'e1', createdAt: minutesAgo(50) }),
+			report({ sessionId: 'c', outageEventId: 'e1', createdAt: minutesAgo(30) })
+		];
+		const g = computeGrowthMetrics(reports, [e], 7, NOW);
+		expect(g.medianMinutesToVerify).toBe(30); // not 10
+		// …but the damage reporter is still a reporter.
+		expect(g.uniqueReporters).toBe(4);
+	});
+
 	it('skips events below the verification threshold', () => {
 		const e = event({ uniqueReporterCount: 2, firstReportedAt: minutesAgo(60) });
 		const g = computeGrowthMetrics([], [e], 7, NOW);
